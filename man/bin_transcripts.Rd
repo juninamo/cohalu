@@ -19,36 +19,37 @@ bin_transcripts(
 }
 \arguments{
 \item{tx}{A data.frame of transcripts, e.g. from Xenium
-`transcripts.parquet` or [simulate_transcripts()].}
+\code{transcripts.parquet} or \code{\link[=simulate_transcripts]{simulate_transcripts()}}.}
 
 \item{bin_size}{Bin side length (same unit as the coordinates, usually
 micrometres).}
 
 \item{x_col, y_col, gene_col}{Column names of coordinates and gene.}
 
-\item{genes}{Genes to keep (default: all). Control probes such as
-`NegControl*` / `BLANK*` should be dropped here.}
+\item{genes}{Genes to count (default: all). Remove control probes before
+calling this function so they do not contribute to the tissue mask.}
 
 \item{qv_col, qv_min}{Optional quality column and minimum value (Xenium:
-`qv`, 20).}
+\code{qv}, 20).}
 
-\item{bbox}{Optional bounding box `c(xmin, xmax, ymin, ymax)`.}
+\item{bbox}{Optional bounding box \code{c(xmin, xmax, ymin, ymax)}. Both
+endpoints are included. Outside transcripts are discarded before binning.}
 
 \item{tissue_radius}{Bins within this many bins of a transcript are
-flagged `in_tissue`. `Inf` flags every bin. The tissue mask and the
+flagged \code{in_tissue}. \code{Inf} flags every bin. The tissue mask and the
 default bounding box are estimated from all quality-filtered transcripts,
-before `genes` is applied, so selecting a sparse marker panel does not
+before \code{genes} is applied, so selecting a sparse marker panel does not
 shrink the tissue or make its boundary marker-dependent.}
 }
 \value{
-An object of class `binned_transcripts`: a list with `counts`
-  (sparse bins x genes matrix), `coords` (bin centres and `in_tissue`),
-  `grid` (`nx`, `ny`, `bin_size`, `xmin`, `ymin`) and `genes`.
+An object of class \code{binned_transcripts}: a list with \code{counts}
+(sparse bins x genes matrix), \code{coords} (bin centres and \code{in_tissue}),
+\code{grid} (\code{nx}, \code{ny}, \code{bin_size}, \code{xmin}, \code{ymin}) and \code{genes}.
 }
 \description{
-**Experimental.** Count transcripts per gene
+\strong{Experimental.} Count transcripts per gene
 in square bins, without cell segmentation. Every grid bin in the bounding
-box is kept (so that the grid can be used with FFTs), and an `in_tissue`
+box is kept (so that the grid can be used with FFTs), and an \code{in_tissue}
 flag marks bins close to at least one transcript.
 }
 \examples{

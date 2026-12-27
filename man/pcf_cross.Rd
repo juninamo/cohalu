@@ -14,35 +14,34 @@ pcf_cross(
 )
 }
 \arguments{
-\item{binned}{A `binned_transcripts` object from [bin_transcripts()].}
+\item{binned}{A \code{binned_transcripts} object from \code{\link[=bin_transcripts]{bin_transcripts()}}.}
 
 \item{set_a, set_b}{Character vectors of genes (B defaults to A, giving
 the auto pair correlation).}
 
-\item{r_max}{Largest distance to report.}
+\item{r_max}{Largest annulus midpoint to report.}
 
 \item{r_step}{Width of the distance annuli (default: the bin size).}
 
-\item{relative}{If `TRUE`, divide by the pair correlation of all
-transcripts. This is the observed / expected ratio of A-B pairs at
-distance `r` when gene labels are permuted over the fixed transcript
-positions (the normalized mark connection function) - the
-segmentation-free counterpart of the label-permutation `log2_oe` of
-[nhood_enrichment()]. Variation in overall cellularity cancels in the
-ratio, so it is the recommended value for comparing samples.}
+\item{relative}{If \code{TRUE}, divide by the pair correlation of all binned
+transcripts. Where the reference is positive, this approximates the
+observed / expected ratio under random labelling in large samples.
+Use the same reference panel across samples.}
 }
 \value{
-A data.frame with `r` (annulus midpoint), `g`, `log_g`,
-  `observed_pairs`, `expected_pairs`, and `n_lags` (number of grid lags
-  averaged). Small `expected_pairs` identifies noisy distance annuli.
+A data.frame with \code{r} (annulus midpoint), \code{g}, \code{log_g} (natural
+log), \code{observed_pairs} (ordered pairs excluding self-pairs),
+\code{expected_pairs} (homogeneous expectation over the mask) and \code{n_lags}
+(grid displacements with mask overlap). These counts stay on the
+original scale even when \code{relative = TRUE}.
 }
 \description{
-**Experimental.** Estimate the cross pair
+\strong{Experimental.} Estimate the cross pair
 correlation function \eqn{g_{AB}(r)} between the transcripts of gene set
 A and gene set B from binned counts, with FFT-based edge correction over
 the in-tissue bins. \eqn{g_{AB}(r) > 1} means B transcripts are found at
-distance `r` from A transcripts more often than under independence (the
-continuous analogue of the neighborhood enrichment `log2_oe`).
+distance \code{r} from A transcripts more often than under independence (the
+continuous analogue of the neighborhood enrichment \code{log2_oe}).
 }
 \examples{
 tx <- simulate_transcripts(size = 150, rate = 0.01, coloc = c(A = 1, B = 1))

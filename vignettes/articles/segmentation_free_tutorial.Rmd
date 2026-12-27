@@ -13,10 +13,10 @@ Imaging-based platforms such as Xenium record the coordinates of every transcrip
 **The idea**
 
 * Transcripts of each gene form a point pattern. The **cross pair correlation** $g_{AB}(r)$ between gene sets A and B (e.g. marker genes of two cell types) is the ratio of the number of A–B transcript pairs found at distance $r$ to the number expected if the two patterns were independent. $\log g_{AB}(r) > 0$ means co-localization at that distance.
-* The **relative** version divides by the pair correlation of all transcripts. This equals the observed / expected ratio when gene labels are permuted over the fixed transcript positions, the same logic as the label permutation behind `log2_oe` in `nhood_enrichment()`, but continuous in distance and free of segmentation.
-* A **model-based** version fits a log-Gaussian Cox process in which each gene's log-intensity is a mixture of a shared *cellularity* field and $K$ spatial factors. Each factor is a Gaussian process approximated with **random Fourier features**, following the random feature latent variable model of Gundersen, Zhang & Engelhardt (AISTATS 2021), with the spatial coordinates as inputs. The model provides a **composition** pair correlation, which removes the cellularity field, and interpretable spatial scales (length scales).
+* The **relative** version divides by the pair correlation of a reference panel (all binned genes by default). When all transcripts form the reference, this approximates observed / expected under random labelling in large samples. The log ratio uses natural logs, with zero at agreement with the reference.
+* A **model-based** version fits a log-Gaussian Cox process in which each gene's log-intensity is a mixture of a shared *cellularity* field and $K$ spatial factors. Each factor is a Gaussian process approximated with **random Fourier features**, following the random feature latent variable model of Gundersen, Zhang & Engelhardt (AISTATS 2021), with the spatial coordinates as inputs. The model provides a **composition** pair correlation, which removes the cellularity field, and fitted kernel parameters that require separate validation.
 
-These functions are **experimental**: the interface may change, and the model is fitted by MAP in R (a JAX implementation is needed for whole Xenium sections).
+These interfaces are experimental. Start with empirical curves for whole sections and fit the more expensive model on regions of interest.
 
 **Contents**
 
@@ -26,15 +26,16 @@ These functions are **experimental**: the interface may change, and the model is
 4. Case-control comparison
 5. Real data: Xenium mouse brain
 6. Practical guidance
+7. Co-localized transcript modules
 
 **How this module fits with related tools**
 
 Segmentation-free analysis already has powerful discovery tools. [FICTURE](https://github.com/seqscope/ficture) (Si *et al.*, *Nat Methods* 2024) and its scalable implementation [punkst](https://github.com/Yichen-Si/punkst) infer spatial factors at submicron, pixel-level resolution; [MultiScale_ComplementMacrophage](https://github.com/fanzhanglab/MultiScale_ComplementMacrophage) (Guo *et al.*, in submission) models gene-level spatial neighbourhood associations to define cellular niches. This module is designed to complement them, with a focus on **quantifying and comparing co-localization**:
 
-* **Calibrated effect size.** The relative pair correlation is observed / expected under label shuffling with transcript positions fixed, the transcript-level counterpart of `log2_oe`; it stays at zero when only cellularity differs (Section 5).
+* **Reference normalization.** Comparing pairs to the same reference panel helps account for differences in cellularity between samples (Section 4).
 * **Distance as an explicit axis.** `pcf_matrix()` gives a co-localization curve over distance for every pair at once (FFT).
 * **Patient-level case-control and paired designs.** `colocalization_per_sample()` feeds `compare_groups()`.
-* **A generative model when needed.** `fit_spatial_rff()` learns spatial length scales and separates cellularity from composition.
+* **A generative model when needed.** `fit_spatial_rff()` models cellularity and composition separately.
 * **Any labelled points as input.** Marker transcripts, or pixel-level factors, for example from FICTURE / punkst:
 
 ```r
@@ -92,7 +93,7 @@ ggplot(subset(tx, x < 200 & y < 200), aes(x, y)) +
 
 ![](figures/segmentation_free_tutorial/fig-01.png){width="100%"}
 
-`bin_transcripts()` counts transcripts per gene in square bins (4 µm here). `pcf_cross()` estimates $g_{AB}(r)$ from the binned counts with FFTs and edge correction. Compare it with the closed-form truth for the relative pair correlation:
+The simulated tissue fills a square, so we keep every 4 µm bin with `tissue_radius = Inf`. In real tissue the default mask includes bins within two bins of a transcript. `pcf_cross()` uses the overlap of this mask at each grid displacement to correct for edges. With `relative = TRUE`, its `log_g` column holds the natural log relative curve. Compare it with the known simulation truth.
 
 ```r
 b <- bin_transcripts(tx, bin_size = 4, tissue_radius = Inf)
@@ -128,6 +129,20 @@ The estimate follows the truth. A single tissue fluctuates around the ensemble v
 
 A–B is negative at short range even though A and B *co-localize*. The relative pair correlation compares A–B pairs with **all** transcript pairs, and here each gene set clusters much more strongly with itself than with the other sets. The same happens with `log2_oe` when every cell type is spatially clustered. What matters for a case-control study is how this value **changes** between groups (section 4).
 
+#### Inspecting support and plotting several pairs
+
+Use `pcf_matrix()` to compute all pairs, including each set with itself. It reuses each set's FFT. The default plot shows `log_g_rel`. For the full curve pass `value = "log_g"`. Pair labels follow the order of the named list.
+
+```r
+pcf <- pcf_matrix(b, sets, r_max = 60)
+head(subset(pcf, cluster_i == "A" & cluster_j == "B",
+            select = c(r, log_g_rel, observed_pairs, expected_pairs,
+                       reference_observed_pairs, n_lags)))
+plot_pcf(pcf, pairs = c("A x B", "A x C"), min_expected = 30)
+```
+
+Each row summarizes a distance interval (annulus) by its midpoint. `observed_pairs` counts ordered transcript pairs excluding self-pairs. `expected_pairs` uses homogeneous intensities over the mask. `n_lags` counts grid displacements with tissue overlap. Inspect sparse intervals and ensure the reference contains observed pairs. The example threshold of 30 filters the display by expected count only. It has no significance level.
+
 ### 3. The random-feature model
 
 `fit_spatial_rff()` fits
@@ -135,6 +150,8 @@ A–B is negative at short range even though A and B *co-localize*. The relative
 $$\log\mu_{bj} = \log a + \alpha_j + \sigma_0 f_0(u_b) + \sum_{k=1}^K L_{jk} f_k(u_b), \qquad f_k(u) = \phi_{\ell_k}(u)^\top\gamma_k,$$
 
 with negative-binomial counts $y_{bj}$ in bin $b$ for gene $j$. Here $f_0$ is the cellularity field, and $\phi_\ell(u) = M^{-1/2}[\cos(\Omega u/\ell), \sin(\Omega u/\ell)]$ are random Fourier features of an RBF kernel with length scale $\ell$. Because the length scale enters through $\Omega u/\ell$, all parameters, including the $\ell_k$, have closed-form gradients.
+
+A fitted kernel length scale can remain close to its starting value or shrink towards the bin size. Section 6 shows how to check whether a particular program's scale is identifiable.
 
 ```r
 t0 <- Sys.time()
@@ -325,6 +342,8 @@ The **full** pair correlation calls differences that are only cellularity. The *
 
 We use the public 10x Genomics dataset *Xenium FF Mouse Brain Coronal Subset (CTX + HP)* (248-gene panel). Only the transcript table is needed (183 MB). It is downloaded once into the user cache directory. `read_xenium_transcripts()` handles older outputs that store gene names as binary, filters on `qv >= 20`, and drops control probes.
 
+Install the R package `arrow` for Parquet input. The saved Xenium outputs and figures come from an earlier run. The code below now batches the empirical pair calculations with `pcf_matrix()`. Recorded timings apply only to the original run.
+
 ```r
 cache <- tools::R_user_dir("COHALU", "cache")
 dir.create(cache, recursive = TRUE, showWarnings = FALSE)
@@ -386,40 +405,28 @@ ggplot(mk, aes(x, y)) +
 
 ![](figures/segmentation_free_tutorial/fig-06.png){width="100%"}
 
-Bin the whole section (4 µm bins, about 1.2 million bins) and compute the relative pair correlation for every pair of cell types. The pair correlation of all transcripts is computed once and reused.
+Bin the whole section once, retaining all genes for the reference and the module analysis in Section 7. Compute all 45 pairs of marker sets in one call. The 4 µm intervals have midpoints at 2, 6, 10, 14, … µm, so the heatmap at 12 µm interpolates between neighbouring log ratios.
 
 ```r
-t0 <- Sys.time()
 xb <- bin_transcripts(xtx, bin_size = 4)
 xb
-tt <- pcf_cross(xb, xb$genes, xb$genes, r_max = 90)
 nm <- names(brain_sets)
-xres <- list()
-for (i in seq_along(nm)) for (j in i:length(nm)) {
-  p <- pcf_cross(xb, brain_sets[[nm[i]]], brain_sets[[nm[j]]], r_max = 90)
-  xres[[length(xres) + 1]] <- data.frame(a = nm[i], b = nm[j], r = p$r, log_g_rel = p$log_g - tt$log_g)
-}
-xres <- do.call(rbind, xres)
-# values at r = 12 µm (annulus midpoints are 2, 6, 10, ... µm, so interpolate)
-xres12 <- do.call(rbind, lapply(split(xres, paste(xres$a, xres$b)), function(d)
-  data.frame(a = d$a[1], b = d$b[1], r = 12, log_g_rel = approx(d$r, d$log_g_rel, xout = 12)$y)))
-Sys.time() - t0
+xres <- pcf_matrix(xb, brain_sets, r_max = 90)
+xres12 <- do.call(rbind, lapply(split(xres, paste(xres$cluster_i, xres$cluster_j)), function(d)
+  data.frame(a = d$cluster_i[1], b = d$cluster_j[1], r = 12,
+             log_g_rel = approx(d$r, d$log_g_rel, xout = 12)$y)))
 ```
 
 ```{.output}
 <binned_transcripts> 1361 x 882 bins of 4 (922805 in tissue), 248 genes, 9447344 transcripts
 ```
 
-```{.output}
-Time difference of 2.328136 mins
-```
-
 ```r
 show <- rbind(
-  data.frame(pair = "Endothelial-SMC",  subset(xres, a == "Endothelial" & b == "SMC")),
-  data.frame(pair = "Oligo-OPC",        subset(xres, a == "Oligo" & b == "OPC")),
-  data.frame(pair = "Endothelial-Microglia", subset(xres, a == "Endothelial" & b == "Microglia")),
-  data.frame(pair = "Oligo-Excitatory", subset(xres, a == "Oligo" & b == "Excitatory")))
+  data.frame(pair = "Endothelial-SMC",  subset(xres, cluster_i == "Endothelial" & cluster_j == "SMC")),
+  data.frame(pair = "Oligo-OPC",        subset(xres, cluster_i == "Oligo" & cluster_j == "OPC")),
+  data.frame(pair = "Endothelial-Microglia", subset(xres, cluster_i == "Endothelial" & cluster_j == "Microglia")),
+  data.frame(pair = "Oligo-Excitatory", subset(xres, cluster_i == "Oligo" & cluster_j == "Excitatory")))
 show <- show[is.finite(show$log_g_rel), ]
 show$pair <- factor(show$pair, levels = unique(show$pair))
 
@@ -519,7 +526,14 @@ The two approaches rank the pairs similarly. The strongest cross-type signals ag
 
 #### The random-feature model on a region
 
-The model is fitted to an 800 × 800 µm region spanning deep cortex, white matter and hippocampus (8 µm bins, marker genes only).
+The model is fitted to an 800 × 800 µm region spanning deep cortex, white matter and hippocampus (8 µm bins, marker genes only). To reproduce the saved example, the next cell selects markers before binning. This makes both the mask and the reference marker-dependent. For a new analysis, pass the full quality-filtered table to `bin_transcripts()` and select the genes there. The following alternative keeps the same marker panel for counts and uses all transcripts inside the inclusive crop for the mask.
+
+```r
+cb_full_mask <- bin_transcripts(xtx, bin_size = 8, bbox = c(2600, 3400, 1700, 2500),
+                                genes = names(set_of))
+```
+
+For an all-gene reference, also omit `genes`. Keep the reference consistent when comparing samples. The factor labels in the saved figure give fitted kernel parameters for this run. They cannot establish a physical interaction range.
 
 ```r
 crop <- xtx[xtx$x >= 2600 & xtx$x < 3400 & xtx$y >= 1700 & xtx$y < 2500 & xtx$gene %in% names(set_of), ]
@@ -578,15 +592,17 @@ ggplot(fields, aes(x, y, fill = value)) +
 ![](figures/segmentation_free_tutorial/fig-10.png){width="100%"}
 
 ```r
-tt_c <- pcf_cross(cb, cb$genes, cb$genes, r_max = 50, r_step = 8)
-agree <- do.call(rbind, lapply(seq_along(nm), function(i) do.call(rbind, lapply(i:length(nm), function(j) {
-  e <- pcf_cross(cb, brain_sets[[nm[i]]], brain_sets[[nm[j]]], r_max = 50, r_step = 8)
-  data.frame(a = nm[i], b = nm[j],
-             empirical = approx(e$r, e$log_g - tt_c$log_g, xout = 20)$y,
-             intensity = rff_pair_correlation(cfit, brain_sets[[nm[i]]], brain_sets[[nm[j]]], 20, "relative")$log_g,
-             gaussian = rff_pair_correlation(cfit, brain_sets[[nm[i]]], brain_sets[[nm[j]]], 20, "relative",
-                                             method = "gaussian")$log_g)
-}))))
+crop_pcf <- pcf_matrix(cb, brain_sets, r_max = 50, r_step = 8)
+agree <- with(subset(crop_pcf, r == 20),
+              data.frame(a = cluster_i, b = cluster_j, empirical = log_g_rel))
+model_at_20 <- function(method) {
+  mapply(function(a, b) {
+    rff_pair_correlation(cfit, brain_sets[[a]], brain_sets[[b]], 20,
+                         type = "relative", method = method)$log_g
+  }, agree$a, agree$b)
+}
+agree$intensity <- model_at_20("intensity")
+agree$gaussian <- model_at_20("gaussian")
 agree_long <- rbind(data.frame(agree[, 1:3], model = agree$intensity, method = "intensity (default)"),
                     data.frame(agree[, 1:3], model = agree$gaussian, method = "gaussian"))
 aggregate(abs(empirical - model) ~ method, data = agree_long, FUN = mean)
@@ -597,7 +613,7 @@ ggplot(agree_long, aes(empirical, model)) +
   geom_point(size = 2.2, color = "#2a78d6") +
   facet_wrap(~ method) +
   labs(title = "Model vs empirical relative log g at 20 µm (45 pairs)",
-       subtitle = "dashed line = identity", x = "empirical (pcf_cross)", y = "model (rff_pair_correlation)") +
+       subtitle = "dashed line = identity", x = "empirical (pcf_matrix)", y = "model (rff_pair_correlation)") +
   theme_tut
 ```
 
@@ -621,11 +637,18 @@ With `method = "intensity"` the model reproduces the empirical estimate. The clo
 
 ### 6. Practical guidance
 
-1. **Start model-free.** `pcf_cross(relative = TRUE)` / `colocalization_per_sample(method = "empirical")` is fast (a whole Xenium section with 45 pairs takes 1–2 minutes), makes no distributional assumption, and is robust to cellularity differences.
+1. **Start model-free.** Use `pcf_cross(relative = TRUE)` for a single pair, `pcf_matrix()` for many pairs and `colocalization_per_sample(method = "empirical")` for multiple samples. Check pair counts, the tissue mask and the reference panel before comparing curves.
 2. **Read cross-type co-localization at $r \gtrsim$ one cell diameter.** At shorter distances, transcripts of the same cell dominate.
 3. **Compare groups at the patient level.** Use `compare_groups(..., pair_keys = c("cluster_i", "cluster_j", "r"))`. With several sections per patient, apply `summarize_by_patient()` or use `method = "lmm"` with `patient_key`, as in the case-control tutorial.
-4. **Use the model for composition and spatial scales.** `rff_pair_correlation(type = "composition")` removes the cellularity field, and the fitted length scales show at which scale each spatial program operates. With few cell types, use `offset = "smoothed_total"` with reference `offset_genes`.
-5. **Limitations (experimental).** MAP fitting in R (about 1 minute per 10,000 bins and 40 genes) limits the model to regions; the Dirichlet-process spectral mixture and Gibbs sampler of the original RFLVM are not implemented yet; model-based estimates are shrunk towards 0 at short range.
+4. **Use the model for composition.** `rff_pair_correlation(type = "composition")` removes the fitted cellularity field. With few cell types, consider `offset = "smoothed_total"` with independent reference genes for composition analysis.
+5. **Check scale estimates separately.** Profile a factor by held-out likelihood on a fit with the default area offset, such as `fit` from Section 3. Profiling can take several refits.
+
+```r
+pr <- rff_lengthscale_profile(fit, b, factors = 1, ls_grid = c(5, 10, 20, 40, 80))
+pr$summary[, c("factor", "lengthscale", "lower", "upper", "identifiable", "reach")]
+```
+
+Read estimates with `identifiable = FALSE` as bounds. Check uncertainty and repeat the fit and profile at several bin sizes. The `reach` column uses `rff_reach()` with an assumed decay kernel. Use it to rank well-resolved spatial scales and validate any proposed physical distances independently.
 
 ### 7. Without gene sets: co-localized transcript modules
 

@@ -302,16 +302,18 @@ read_xenium_transcripts <- function(path, qv_min = 20, drop_controls = TRUE, bbo
 #' box is kept (so that the grid can be used with FFTs), and an `in_tissue`
 #' flag marks bins close to at least one transcript.
 #'
+#' @md
 #' @param tx A data.frame of transcripts, e.g. from Xenium
 #'   `transcripts.parquet` or [simulate_transcripts()].
 #' @param bin_size Bin side length (same unit as the coordinates, usually
 #'   micrometres).
 #' @param x_col,y_col,gene_col Column names of coordinates and gene.
-#' @param genes Genes to keep (default: all). Control probes such as
-#'   `NegControl*` / `BLANK*` should be dropped here.
+#' @param genes Genes to count (default: all). Remove control probes before
+#'   calling this function so they do not contribute to the tissue mask.
 #' @param qv_col,qv_min Optional quality column and minimum value (Xenium:
 #'   `qv`, 20).
-#' @param bbox Optional bounding box `c(xmin, xmax, ymin, ymax)`.
+#' @param bbox Optional bounding box `c(xmin, xmax, ymin, ymax)`. Both
+#'   endpoints are included. Outside transcripts are discarded before binning.
 #' @param tissue_radius Bins within this many bins of a transcript are
 #'   flagged `in_tissue`. `Inf` flags every bin. The tissue mask and the
 #'   default bounding box are estimated from all quality-filtered transcripts,
@@ -430,22 +432,22 @@ print.binned_transcripts <- function(x, ...) {
 #' distance `r` from A transcripts more often than under independence (the
 #' continuous analogue of the neighborhood enrichment `log2_oe`).
 #'
+#' @md
 #' @param binned A `binned_transcripts` object from [bin_transcripts()].
 #' @param set_a,set_b Character vectors of genes (B defaults to A, giving
 #'   the auto pair correlation).
-#' @param r_max Largest distance to report.
+#' @param r_max Largest annulus midpoint to report.
 #' @param r_step Width of the distance annuli (default: the bin size).
-#' @param relative If `TRUE`, divide by the pair correlation of all
-#'   transcripts. This is the observed / expected ratio of A-B pairs at
-#'   distance `r` when gene labels are permuted over the fixed transcript
-#'   positions (the normalized mark connection function) - the
-#'   segmentation-free counterpart of the label-permutation `log2_oe` of
-#'   [nhood_enrichment()]. Variation in overall cellularity cancels in the
-#'   ratio, so it is the recommended value for comparing samples.
+#' @param relative If `TRUE`, divide by the pair correlation of all binned
+#'   transcripts. Where the reference is positive, this approximates the
+#'   observed / expected ratio under random labelling in large samples.
+#'   Use the same reference panel across samples.
 #'
-#' @return A data.frame with `r` (annulus midpoint), `g`, `log_g`,
-#'   `observed_pairs`, `expected_pairs`, and `n_lags` (number of grid lags
-#'   averaged). Small `expected_pairs` identifies noisy distance annuli.
+#' @return A data.frame with `r` (annulus midpoint), `g`, `log_g` (natural
+#'   log), `observed_pairs` (ordered pairs excluding self-pairs),
+#'   `expected_pairs` (homogeneous expectation over the mask) and `n_lags`
+#'   (grid displacements with mask overlap). These counts stay on the
+#'   original scale even when `relative = TRUE`.
 #' @export
 #' @examples
 #' tx <- simulate_transcripts(size = 150, rate = 0.01, coloc = c(A = 1, B = 1))
@@ -471,18 +473,21 @@ pcf_cross <- function(binned, set_a, set_b = set_a, r_max = 100,
 #' once. The FFT of each set is computed a single time, which makes whole
 #' 5K-panel Xenium sections with dozens of pairs practical.
 #'
+#' @md
 #' @param binned A `binned_transcripts` object.
 #' @param gene_sets Named list of gene vectors.
 #' @param r_max,r_step Distance range and annulus width.
 #' @param reference Genes defining the reference pattern for the relative
-#'   pair correlation (default: all binned genes; with a marker-only
-#'   binning this is "all marker transcripts", the analogue of permuting
-#'   labels among typed cells).
+#'   pair correlation. Defaults to all binned genes, so binning only markers
+#'   gives a marker-only reference even with a full tissue mask.
 #'
 #' @return A data.frame with `cluster_i`, `cluster_j` (unordered, i <= j in
 #'   the order of `gene_sets`), `r`, `g` / `log_g` (full), `g_rel` /
-#'   `log_g_rel` (relative to the reference), and pair-count / lag support
-#'   columns for identifying noisy distance annuli.
+#'   `log_g_rel` (relative to the reference). Logs are natural. Support
+#'   includes `observed_pairs`, `expected_pairs` and `n_lags` as in
+#'   [pcf_cross()], `reference_observed_pairs`, `reference_expected_pairs`
+#'   and transcript totals `n_i`, `n_j`. Check that the reference has
+#'   observed pairs before interpreting a relative value.
 #' @export
 #' @examples
 #' tx <- simulate_transcripts(size = 150, rate = 0.01)
@@ -508,7 +513,8 @@ pcf_matrix <- function(binned, gene_sets, r_max = 100, r_step = binned$grid$bin_
   dist <- d * sqrt(outer(lag(px)^2, lag(py)^2, "+"))
   fm <- stats::fft(pad(mask))
   overlap <- inv(fm, fm)
-  ok <- overlap > 0.5 & dist <= r_max + r_step / 2
+  # Annuli are right-open. An exact final break has no upper neighbour.
+  ok <- overlap > 0.5 & dist < r_max + r_step / 2
   breaks <- seq(0, r_max + r_step, by = r_step)
   ann <- findInterval(dist[ok], breaks)
   ov_ann <- tapply(overlap[ok], ann, sum)
@@ -597,7 +603,7 @@ pcf_matrix <- function(binned, gene_sets, r_max = 100, r_step = binned$grid$bin_
   lam_b <- sum(fb) / area_bins
   lag <- function(p) { k <- 0:(p - 1); ifelse(k < p / 2, k, k - p) }
   dist <- d * sqrt(outer(lag(px)^2, lag(py)^2, "+"))
-  ok <- overlap > 0.5 & dist <= r_max + r_step / 2
+  ok <- overlap > 0.5 & dist < r_max + r_step / 2
   breaks <- seq(0, r_max + r_step, by = r_step)
   ann <- findInterval(dist[ok], breaks)
   obs <- tapply(pairs[ok], ann, sum)

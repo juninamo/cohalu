@@ -21,16 +21,19 @@ NULL
 #' Plot segmentation-free pair-correlation curves
 #'
 #' Plot the distance-dependent output of [pcf_cross()] or [pcf_matrix()].
-#' The horizontal zero line denotes spatial independence on the log scale.
+#' On the natural log scale, zero means agreement with the homogeneous
+#' expectation for a full curve or with the reference for a relative curve.
 #' Annuli with too few expected pairs can be removed to avoid visually
 #' over-interpreting unstable long-distance estimates.
 #'
+#' @md
 #' @param x A data frame returned by [pcf_cross()] or [pcf_matrix()].
 #' @param value Curve to draw. By default, use `log_g_rel` when available and
 #'   otherwise `log_g`.
 #' @param pairs Optional character vector of pair labels such as `"A x B"`.
 #'   Pair labels are available when `x` comes from [pcf_matrix()].
-#' @param min_expected Drop annuli with fewer than this many expected pairs.
+#' @param min_expected Drop annuli with fewer than this many expected pairs
+#'   (`expected_pairs`). This display filter does not test significance.
 #' @param facet If `TRUE`, show each pair in a separate panel.
 #'
 #' @return A ggplot object.
