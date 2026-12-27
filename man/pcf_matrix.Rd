@@ -26,8 +26,9 @@ labels among typed cells).}
 }
 \value{
 A data.frame with `cluster_i`, `cluster_j` (unordered, i <= j in
-  the order of `gene_sets`), `r`, `log_g` (full) and `log_g_rel`
-  (relative to the reference).
+  the order of `gene_sets`), `r`, `g` / `log_g` (full), `g_rel` /
+  `log_g_rel` (relative to the reference), and pair-count / lag support
+  columns for identifying noisy distance annuli.
 }
 \description{
 **Experimental.** Compute [pcf_cross()] for all pairs of gene sets at

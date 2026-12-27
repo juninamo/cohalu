@@ -35,7 +35,10 @@ micrometres).}
 \item{bbox}{Optional bounding box `c(xmin, xmax, ymin, ymax)`.}
 
 \item{tissue_radius}{Bins within this many bins of a transcript are
-flagged `in_tissue`. `Inf` flags every bin.}
+flagged `in_tissue`. `Inf` flags every bin. The tissue mask and the
+default bounding box are estimated from all quality-filtered transcripts,
+before `genes` is applied, so selecting a sparse marker panel does not
+shrink the tissue or make its boundary marker-dependent.}
 }
 \value{
 An object of class `binned_transcripts`: a list with `counts`

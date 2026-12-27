@@ -23,6 +23,20 @@
 * Fixed truncated percentages and matrix products in the RFF help pages
   and documented the `min_r` argument to `rff_report()`.
 
+## Segmentation-free PCF accuracy, speed and visualization
+
+* `bin_transcripts()` now crops transcripts outside an explicit `bbox`
+  instead of accumulating them in edge bins. Its tissue mask and default
+  extent are built from all quality-filtered transcripts before `genes` is
+  applied, avoiding marker-dependent tissue boundaries.
+* `pcf_matrix()` aggregates all gene sets with one sparse matrix product and
+  reuses precomputed gene totals. On a 192 x 192-bin, 600-gene benchmark with
+  18 overlapping sets it was 1.37x faster, with `log_g` values matching
+  at a tolerance of 1e-10.
+* PCF results now include observed/expected pair counts and lag support.
+  New `plot_pcf()` plots full or relative distance curves and can suppress
+  annuli with low expected support.
+
 # cohalu 0.99.3
 
 ## Radius neighbourhoods are no longer truncated (behaviour change)

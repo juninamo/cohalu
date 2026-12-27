@@ -15,6 +15,16 @@ test_that("bin_transcripts keeps every transcript", {
   expect_setequal(b$genes, unique(tx$gene))
 })
 
+test_that("bin_transcripts crops bbox and builds tissue from all filtered genes", {
+  tx <- data.frame(x = c(1, 9, 100), y = c(1, 9, 100), gene = c("a", "b", "a"))
+  b <- bin_transcripts(tx, bin_size = 2, genes = "a", bbox = c(0, 10, 0, 10),
+                       tissue_radius = 0)
+  expect_equal(sum(b$counts), 1)
+  expect_equal(c(b$grid$nx, b$grid$ny), c(5L, 5L))
+  expect_equal(sum(b$coords$in_tissue), 2)
+  expect_error(bin_transcripts(tx, tissue_radius = 1.5), "non-negative integer")
+})
+
 test_that("pcf_cross is ~0 on the log scale under complete spatial randomness", {
   set.seed(3)
   n <- 6000
@@ -88,6 +98,20 @@ test_that("pcf_matrix agrees with pcf_cross", {
   expect_equal(mm$log_g, ab$log_g, tolerance = 1e-8)
   expect_equal(mm$log_g_rel, ab_rel$log_g, tolerance = 1e-8)
   expect_equal(m$log_g[m$cluster_i == "A" & m$cluster_j == "A"], aa$log_g, tolerance = 1e-8)
+  expect_true(all(c("g", "g_rel", "observed_pairs", "expected_pairs", "n_lags") %in% names(m)))
+  expect_true(all(m$expected_pairs > 0))
+})
+
+test_that("plot_pcf visualizes and filters pair-correlation support", {
+  skip_if_not_installed("ggplot2")
+  x <- data.frame(cluster_i = rep(c("A", "A"), each = 3),
+                  cluster_j = rep(c("A", "B"), each = 3), r = rep(c(2, 4, 6), 2),
+                  log_g = c(0.2, 0.1, 0, 0.5, 0.3, 0.1),
+                  log_g_rel = c(0.1, 0, 0, 0.4, 0.2, 0),
+                  expected_pairs = rep(c(5, 20, 30), 2))
+  p <- plot_pcf(x, pairs = "A x B", min_expected = 10)
+  expect_s3_class(p, "ggplot")
+  expect_equal(nrow(p$data), 2L)
 })
 
 test_that("pcf_matrix accepts any labelled points, e.g. pixel-level factors", {

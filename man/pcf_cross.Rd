@@ -32,8 +32,9 @@ segmentation-free counterpart of the label-permutation `log2_oe` of
 ratio, so it is the recommended value for comparing samples.}
 }
 \value{
-A data.frame with `r` (annulus midpoint), `g`, `log_g` and
-  `n_lags` (number of grid lags averaged).
+A data.frame with `r` (annulus midpoint), `g`, `log_g`,
+  `observed_pairs`, `expected_pairs`, and `n_lags` (number of grid lags
+  averaged). Small `expected_pairs` identifies noisy distance annuli.
 }
 \description{
 **Experimental.** Estimate the cross pair
