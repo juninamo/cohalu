@@ -33,6 +33,30 @@
   and documented the `min_r` argument to
   [`rff_report()`](https://juninamo.github.io/cohalu/reference/rff_report.md).
 
+### Segmentation-free PCF accuracy, speed and visualization
+
+- [`bin_transcripts()`](https://juninamo.github.io/cohalu/reference/bin_transcripts.md)
+  now crops transcripts outside an explicit `bbox` instead of
+  accumulating them in edge bins. Its tissue mask and default extent are
+  built from all quality-filtered transcripts before `genes` is applied,
+  avoiding marker-dependent tissue boundaries.
+- [`pcf_matrix()`](https://juninamo.github.io/cohalu/reference/pcf_matrix.md)
+  aggregates all gene sets with one sparse matrix product and reuses
+  precomputed gene totals. On a 192 x 192-bin, 600-gene benchmark with
+  18 overlapping sets it was 1.37x faster, with `log_g` values matching
+  at a tolerance of 1e-10.
+- PCF results now include observed/expected pair counts and lag support.
+  New
+  [`plot_pcf()`](https://juninamo.github.io/cohalu/reference/plot_pcf.md)
+  plots full or relative distance curves and can suppress annuli with
+  low expected support.
+- [`pcf_cross()`](https://juninamo.github.io/cohalu/reference/pcf_cross.md)
+  and
+  [`pcf_matrix()`](https://juninamo.github.io/cohalu/reference/pcf_matrix.md)
+  exclude the right edge of the last annulus. This prevents spurious
+  missing rows when a grid displacement falls exactly on that edge, as
+  in the Xenium tutorial.
+
 ## cohalu 0.99.3
 
 ### Radius neighbourhoods are no longer truncated (behaviour change)

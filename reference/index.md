@@ -71,6 +71,8 @@ log-Gaussian Cox process factor model (after Gundersen et al. 2021).
   (segmentation-free)
 - [`pcf_matrix()`](https://juninamo.github.io/cohalu/reference/pcf_matrix.md)
   : Cross pair correlation for every pair of gene sets
+- [`plot_pcf()`](https://juninamo.github.io/cohalu/reference/plot_pcf.md)
+  : Plot segmentation-free pair-correlation curves
 - [`colocalization_gene_matrix()`](https://juninamo.github.io/cohalu/reference/colocalization_gene_matrix.md)
   : Gene-by-gene co-localization of transcripts
 - [`colocalization_modules()`](https://juninamo.github.io/cohalu/reference/colocalization_modules.md)

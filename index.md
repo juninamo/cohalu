@@ -107,7 +107,10 @@ The notebooks behind these pages are in
 - Model-free cross pair correlation of gene sets:
   [`pcf_cross()`](https://juninamo.github.io/cohalu/reference/pcf_cross.md),
   [`pcf_matrix()`](https://juninamo.github.io/cohalu/reference/pcf_matrix.md);
-  the relative version is the transcript-level counterpart of `log2_oe`
+  the relative version is the transcript-level counterpart of `log2_oe`;
+  [`plot_pcf()`](https://juninamo.github.io/cohalu/reference/plot_pcf.md)
+  visualizes distance-dependent curves and can hide annuli with too few
+  expected pairs
 - Random-feature log-Gaussian Cox process factor model after Gundersen,
   Zhang & Engelhardt (AISTATS 2021):
   [`fit_spatial_rff()`](https://juninamo.github.io/cohalu/reference/fit_spatial_rff.md),
@@ -171,17 +174,15 @@ this differ between groups of patients?**
 
 What COHALU adds:
 
-- **A calibrated effect size.** Every score is observed / expected under
-  label permutation with positions fixed (`log2_oe`, relative pair
-  correlation). It is verified on negative controls to stay at zero for
-  any number of cell types, cell abundance, image size or cellularity,
-  so values can be compared between samples.
+- **Interpretable effect sizes.** Cell neighbourhood enrichment uses
+  label permutations at fixed positions. Relative transcript pair
+  correlation approximates observed / expected under random labelling in
+  large samples when the reference includes all transcripts.
 
 - **Distance as an explicit axis.**
   [`pcf_matrix()`](https://juninamo.github.io/cohalu/reference/pcf_matrix.md)
-  returns co-localization as a curve over distance for all pairs at once
-  (FFT; 45 pairs over a whole Xenium section in about 1.5 minutes), so
-  short-range contact and tissue-scale compartments are separated.
+  reuses each gene set’s FFT across pairs to show how co-localization
+  changes with distance.
 
 - **Where, not only whether.**
   [`cooccur_local_oe()`](https://juninamo.github.io/cohalu/reference/cooccur_local_oe.md)
@@ -210,7 +211,10 @@ What COHALU adds:
   fits a random-feature log-Gaussian Cox process (Gundersen, Zhang &
   Engelhardt, AISTATS 2021) that separates cellularity from composition
   and, with an offset of known structure, finds residual gene programs
-  to validate by transfer to new data.
+  to validate by transfer to new data. Fitted length scales can stay
+  close to their starting values. Use
+  [`rff_lengthscale_profile()`](https://juninamo.github.io/cohalu/reference/rff_lengthscale_profile.md)
+  to check which scales the data can resolve.
 
 ## Validation
 
@@ -321,17 +325,60 @@ plot_volcano_groups(res, label_top = 5)
 
 ### 4. Segmentation-free co-localization (experimental)
 
+Try the complete workflow on a simulated square tissue with a shared
+niche for A and B.
+
 ``` r
 
-tx <- read_xenium_transcripts("path/to/xenium_outs", genes = unlist(marker_sets))
-b  <- bin_transcripts(tx, bin_size = 4)
-pcf_matrix(b, marker_sets, r_max = 100)   # log_g and log_g_rel for every pair
-
-# no gene sets: find co-localizing gene modules, then interpret them
-M    <- colocalization_gene_matrix(b, radius = 20, top_n = 300)
-mods <- colocalization_modules(M, n_modules = 15)
-module_enrichment(mods, my_pathways)      # named list of gene sets
+library(cohalu)
+tx <- simulate_transcripts(size = 400, rate = 0.02, coloc = c(A = 0.8, B = 0.8), seed = 101)
+truth <- attr(tx, "truth")
+sets <- split(truth$genes, truth$set_of)
+b <- bin_transcripts(tx, bin_size = 4, tissue_radius = Inf)
+pcf <- pcf_matrix(b, sets, r_max = 60)
+plot_pcf(pcf, pairs = c("A x B", "A x C"), min_expected = 30)
 ```
+
+![Relative log pair correlation for A–B and A–C over distance in
+micrometres](reference/figures/pcf_example.png)
+
+Relative log pair correlation for A–B and A–C over distance in
+micrometres
+
+The default `log_g_rel` is a natural log ratio. Zero means the pair
+follows the reference at that distance. Here A–B exceeds A–C at short
+range but falls below zero because strong within-set clustering raises
+the all-gene reference. Use `value = "log_g"` for the full curve.
+Inspect `observed_pairs`, `expected_pairs` and `n_lags` for sparse
+annuli. The example threshold of 30 filters the display by expected pair
+count and has no significance level.
+
+For Xenium, install **arrow** for Parquet input. Choose markers present
+in your panel. This example uses mouse brain genes.
+
+``` r
+
+marker_sets <- list(Endothelial = c("Cldn5", "Pecam1"), SMC = c("Acta2", "Carmn"))
+xtx <- read_xenium_transcripts("path/to/xenium_outs", extra_columns = FALSE)
+xb <- bin_transcripts(xtx, bin_size = 4)
+xpcf <- pcf_matrix(xb, marker_sets, r_max = 100)
+plot_pcf(xpcf, pairs = "Endothelial x SMC")
+
+# Discover modules across the full panel
+M    <- colocalization_gene_matrix(xb, radius = 20, top_n = 300)
+mods <- colocalization_modules(M, n_modules = 15)
+module_enrichment(mods, marker_sets)
+```
+
+By default, all binned genes define the reference. For a marker-only
+reference, set `reference = unlist(marker_sets)` in
+[`pcf_matrix()`](https://juninamo.github.io/cohalu/reference/pcf_matrix.md).
+If you only need marker counts, passing `genes = unlist(marker_sets)` to
+[`bin_transcripts()`](https://juninamo.github.io/cohalu/reference/bin_transcripts.md)
+retains the tissue mask from all quality-filtered transcripts in the
+crop. Filtering genes at read time also restricts the mask. For large
+sections, use `bbox = c(xmin, xmax, ymin, ymax)` at read time to limit
+memory while retaining all genes in the region.
 
 ## How the methods work
 

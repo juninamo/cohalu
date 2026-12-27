@@ -1,11 +1,11 @@
 # Empirical cross pair correlation of two gene sets (segmentation-free)
 
-\*\*Experimental.\*\* Estimate the cross pair correlation function
+**Experimental.** Estimate the cross pair correlation function
 \\g\_{AB}(r)\\ between the transcripts of gene set A and gene set B from
 binned counts, with FFT-based edge correction over the in-tissue bins.
-\\g\_{AB}(r) \> 1\\ means B transcripts are found at distance \`r\` from
-A transcripts more often than under independence (the continuous
-analogue of the neighborhood enrichment \`log2_oe\`).
+\\g\_{AB}(r) \> 1\\ means B transcripts are found at distance `r` from A
+transcripts more often than under independence (the continuous analogue
+of the neighborhood enrichment `log2_oe`).
 
 ## Usage
 
@@ -24,7 +24,8 @@ pcf_cross(
 
 - binned:
 
-  A \`binned_transcripts\` object from \[bin_transcripts()\].
+  A `binned_transcripts` object from
+  [`bin_transcripts()`](https://juninamo.github.io/cohalu/reference/bin_transcripts.md).
 
 - set_a, set_b:
 
@@ -33,7 +34,7 @@ pcf_cross(
 
 - r_max:
 
-  Largest distance to report.
+  Largest annulus midpoint to report.
 
 - r_step:
 
@@ -41,18 +42,18 @@ pcf_cross(
 
 - relative:
 
-  If \`TRUE\`, divide by the pair correlation of all transcripts. This
-  is the observed / expected ratio of A-B pairs at distance \`r\` when
-  gene labels are permuted over the fixed transcript positions (the
-  normalized mark connection function) - the segmentation-free
-  counterpart of the label-permutation \`log2_oe\` of
-  \[nhood_enrichment()\]. Variation in overall cellularity cancels in
-  the ratio, so it is the recommended value for comparing samples.
+  If `TRUE`, divide by the pair correlation of all binned transcripts.
+  Where the reference is positive, this approximates the observed /
+  expected ratio under random labelling in large samples. Use the same
+  reference panel across samples.
 
 ## Value
 
-A data.frame with \`r\` (annulus midpoint), \`g\`, \`log_g\` and
-\`n_lags\` (number of grid lags averaged).
+A data.frame with `r` (annulus midpoint), `g`, `log_g` (natural log),
+`observed_pairs` (ordered pairs excluding self-pairs), `expected_pairs`
+(homogeneous expectation over the mask) and `n_lags` (grid displacements
+with mask overlap). These counts stay on the original scale even when
+`relative = TRUE`.
 
 ## Examples
 
@@ -62,11 +63,11 @@ b <- bin_transcripts(tx, bin_size = 3)
 genes_a <- unique(tx$gene[tx$gene_set == "A"])
 genes_b <- unique(tx$gene[tx$gene_set == "B"])
 head(pcf_cross(b, genes_a, genes_b, r_max = 30))
-#>      r        g      log_g n_lags
-#> 1  1.5 1.677433 0.51726487      1
-#> 2  4.5 1.550645 0.43867105      8
-#> 3  7.5 1.408187 0.34230288     16
-#> 4 10.5 1.249410 0.22267179     20
-#> 5 13.5 1.159685 0.14814809     24
-#> 6 16.5 1.040379 0.03958543     40
+#>      r        g      log_g observed_pairs expected_pairs n_lags
+#> 1  1.5 1.677433 0.51726487           2155       1284.701      1
+#> 2  4.5 1.550645 0.43867105          15462       9971.334      8
+#> 3  7.5 1.408187 0.34230288          27232      19338.344     16
+#> 4 10.5 1.249410 0.22267179          29452      23572.718     20
+#> 5 13.5 1.159685 0.14814809          32021      27611.817     24
+#> 6 16.5 1.040379 0.03958543          46299      44502.036     40
 ```

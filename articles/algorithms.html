@@ -754,30 +754,86 @@ between patients. BH over pairs.</p>
 <h4 id="pair-correlation-of-transcripts-pcf_cross-pcf_matrix">Pair correlation of transcripts — <code>pcf_cross()</code>,
 <code>pcf_matrix()</code><a class="anchor" aria-label="anchor" href="#pair-correlation-of-transcripts-pcf_cross-pcf_matrix"></a>
 </h4>
-<p>Transcripts are counted in square bins
-(<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Y</mi><mi>A</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">Y_A(u)</annotation></semantics></math>
-= transcripts of gene set A in bin
+<p><code><a href="../reference/bin_transcripts.html">bin_transcripts()</a></code> applies the quality filter and the
+inclusive <code>bbox</code> crop before counting. It uses all remaining
+transcripts to define the tissue mask
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>W</mi><annotation encoding="application/x-tex">W</annotation></semantics></math>,
+then applies <code>genes</code> to the counts. Preselecting genes in the
+reader changes the input to both steps.</p>
+<p>Let
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>Y</mi><mi>A</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">Y_A(u)</annotation></semantics></math>
+count transcripts in set A in square bin
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>u</mi><annotation encoding="application/x-tex">u</annotation></semantics></math>,
-inside the tissue mask
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>W</mi><annotation encoding="application/x-tex">W</annotation></semantics></math>).
-With the FFT cross-correlation
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>P</mi><mrow><mi>A</mi><mi>B</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>h</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><msub><mo>∑</mo><mi>u</mi></msub><msub><mi>Y</mi><mi>A</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msub><mi>Y</mi><mi>B</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo>+</mo><mi>h</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">P_{AB}(h) = \sum_u Y_A(u)\, Y_B(u + h)</annotation></semantics></math>
-and the mask overlap
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>h</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><msub><mo>∑</mo><mi>u</mi></msub><mi>W</mi><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo stretchy="false" form="postfix">)</mo><mi>W</mi><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo>+</mo><mi>h</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">O(h) = \sum_u W(u) W(u + h)</annotation></semantics></math>,</p>
-<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>g</mi><mrow><mi>A</mi><mi>B</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mfrac><mrow><munder><mo>∑</mo><mrow><mo stretchy="false" form="prefix">|</mo><mi>h</mi><mo stretchy="false" form="prefix">|</mo><mo>≈</mo><mi>r</mi></mrow></munder><msub><mi>P</mi><mrow><mi>A</mi><mi>B</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>h</mi><mo stretchy="false" form="postfix">)</mo></mrow><mrow><msub><mi>λ</mi><mi>A</mi></msub><msub><mi>λ</mi><mi>B</mi></msub><munder><mo>∑</mo><mrow><mo stretchy="false" form="prefix">|</mo><mi>h</mi><mo stretchy="false" form="prefix">|</mo><mo>≈</mo><mi>r</mi></mrow></munder><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>h</mi><mo stretchy="false" form="postfix">)</mo></mrow></mfrac><mo>,</mo><mspace width="2.0em"></mspace><msubsup><mi>g</mi><mrow><mi>A</mi><mi>B</mi></mrow><mrow><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">l</mi></mrow></msubsup><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mfrac><mrow><msub><mi>g</mi><mrow><mi>A</mi><mi>B</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo></mrow><mrow><msub><mi>g</mi><mrow><mi mathvariant="normal">a</mi><mi mathvariant="normal">l</mi><mi mathvariant="normal">l</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo></mrow></mfrac><mo>,</mo></mrow><annotation encoding="application/x-tex">
-g_{AB}(r) = \frac{\sum_{|h| \approx r} P_{AB}(h)}{\lambda_A \lambda_B \sum_{|h| \approx r} O(h)},
-\qquad
-g^{\mathrm{rel}}_{AB}(r) = \frac{g_{AB}(r)}{g_{\mathrm{all}}(r)},
+zero outside
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>W</mi><annotation encoding="application/x-tex">W</annotation></semantics></math>.
+Write
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>n</mi><mi>A</mi></msub><mo>=</mo><msub><mo>∑</mo><mi>u</mi></msub><msub><mi>Y</mi><mi>A</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">n_A = \sum_u Y_A(u)</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>λ</mi><mi>A</mi></msub><mo>=</mo><msub><mi>n</mi><mi>A</mi></msub><mi>/</mi><msub><mo>∑</mo><mi>u</mi></msub><mi>W</mi><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\lambda_A = n_A / \sum_u W(u)</annotation></semantics></math>.
+The FFT gives ordered pair counts and mask overlap for each grid
+displacement
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>h</mi><annotation encoding="application/x-tex">h</annotation></semantics></math>.
+At zero lag we subtract the
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>n</mi><mrow><mi>A</mi><mo>∩</mo><mi>B</mi></mrow></msub><annotation encoding="application/x-tex">n_{A\cap B}</annotation></semantics></math>
+transcripts shared by both sets so that distinct transcripts in the same
+bin still count.</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>P</mi><mrow><mi>A</mi><mi>B</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>h</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><munder><mo>∑</mo><mi>u</mi></munder><msub><mi>Y</mi><mi>A</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo stretchy="false" form="postfix">)</mo><msub><mi>Y</mi><mi>B</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo>+</mo><mi>h</mi><mo stretchy="false" form="postfix">)</mo><mo>−</mo><msub><mn>𝟏</mn><mrow><mi>h</mi><mo>=</mo><mn>0</mn></mrow></msub><msub><mi>n</mi><mrow><mi>A</mi><mo>∩</mo><mi>B</mi></mrow></msub><mo>,</mo><mspace width="2.0em"></mspace><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>h</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><munder><mo>∑</mo><mi>u</mi></munder><mi>W</mi><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo stretchy="false" form="postfix">)</mo><mi>W</mi><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo>+</mo><mi>h</mi><mo stretchy="false" form="postfix">)</mo><mi>.</mi></mrow><annotation encoding="application/x-tex">
+P_{AB}(h) = \sum_u Y_A(u) Y_B(u+h) - \mathbf{1}_{h=0} n_{A\cap B},
+\qquad O(h) = \sum_u W(u) W(u+h).
 </annotation></semantics></math></p>
-<p>where
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>λ</mi><annotation encoding="application/x-tex">\lambda</annotation></semantics></math>
-are mean intensities and
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>g</mi><mrow><mi mathvariant="normal">a</mi><mi mathvariant="normal">l</mi><mi mathvariant="normal">l</mi></mrow></msub><annotation encoding="application/x-tex">g_{\mathrm{all}}</annotation></semantics></math>
-is the pair correlation of all transcripts.
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msup><mi>g</mi><mrow><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">l</mi></mrow></msup><annotation encoding="application/x-tex">g^{\mathrm{rel}}</annotation></semantics></math>
-equals observed / expected under gene-label shuffling over fixed
-transcript positions, the transcript counterpart of log2 O/E;
-cellularity cancels.</p>
+<p>For width
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>d</mi><annotation encoding="application/x-tex">d</annotation></semantics></math>
+(<code>r_step</code>, defaulting to the bin size), group bin-centre
+distances in
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><mi>k</mi><mi>d</mi><mo>,</mo><mo stretchy="false" form="prefix">(</mo><mi>k</mi><mo>+</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mi>d</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">[kd,(k+1)d)</annotation></semantics></math>
+for integers
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mo>≥</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">k \geq 0</annotation></semantics></math>.
+Let
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>H</mi><mi>r</mi></msub><annotation encoding="application/x-tex">H_r</annotation></semantics></math>
+contain the displacements with positive overlap in an annulus with
+midpoint
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>=</mo><mo stretchy="false" form="prefix">(</mo><mi>k</mi><mo>+</mo><mn>1</mn><mi>/</mi><mn>2</mn><mo stretchy="false" form="postfix">)</mo><mi>d</mi></mrow><annotation encoding="application/x-tex">r=(k+1/2)d</annotation></semantics></math>.
+Only nonempty
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>H</mi><mi>r</mi></msub><annotation encoding="application/x-tex">H_r</annotation></semantics></math>
+with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>≤</mo></mrow><annotation encoding="application/x-tex">r \leq</annotation></semantics></math><code>r_max</code> are reported.</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>g</mi><mrow><mi>A</mi><mi>B</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mfrac><mrow><munder><mo>∑</mo><mrow><mi>h</mi><mo>∈</mo><msub><mi>H</mi><mi>r</mi></msub></mrow></munder><msub><mi>P</mi><mrow><mi>A</mi><mi>B</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>h</mi><mo stretchy="false" form="postfix">)</mo></mrow><mrow><msub><mi>λ</mi><mi>A</mi></msub><msub><mi>λ</mi><mi>B</mi></msub><munder><mo>∑</mo><mrow><mi>h</mi><mo>∈</mo><msub><mi>H</mi><mi>r</mi></msub></mrow></munder><mi>O</mi><mo stretchy="false" form="prefix">(</mo><mi>h</mi><mo stretchy="false" form="postfix">)</mo></mrow></mfrac><mo>,</mo><mspace width="2.0em"></mspace><msubsup><mi>g</mi><mrow><mi>A</mi><mi>B</mi></mrow><mrow><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">l</mi></mrow></msubsup><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mfrac><mrow><msub><mi>g</mi><mrow><mi>A</mi><mi>B</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo></mrow><mrow><msub><mi>g</mi><mrow><mi>R</mi><mi>R</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo></mrow></mfrac><mi>.</mi></mrow><annotation encoding="application/x-tex">
+g_{AB}(r) = \frac{\sum_{h\in H_r} P_{AB}(h)}{\lambda_A \lambda_B \sum_{h\in H_r} O(h)},
+\qquad
+g^{\mathrm{rel}}_{AB}(r) = \frac{g_{AB}(r)}{g_{RR}(r)}.
+</annotation></semantics></math></p>
+<p>The numerator and denominator of
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>g</mi><mrow><mi>A</mi><mi>B</mi></mrow></msub><annotation encoding="application/x-tex">g_{AB}</annotation></semantics></math>
+are <code>observed_pairs</code> and <code>expected_pairs</code>
+(homogeneous expectation), with <code>n_lags</code> equal to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">|</mo><msub><mi>H</mi><mi>r</mi></msub><mo stretchy="false" form="prefix">|</mo></mrow><annotation encoding="application/x-tex">|H_r|</annotation></semantics></math>.
+These columns retain their meaning for
+<code>pcf_cross(relative = TRUE)</code>, which returns the ratio in
+<code>g</code>. For many sets, <code><a href="../reference/pcf_matrix.html">pcf_matrix()</a></code> reuses each
+set’s FFT and returns both curves, their natural logs
+(<code>log_g</code> and <code>log_g_rel</code>), transcript totals
+(<code>n_i</code>, <code>n_j</code>) and the corresponding
+<code>reference_observed_pairs</code> and
+<code>reference_expected_pairs</code> for
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>R</mi><annotation encoding="application/x-tex">R</annotation></semantics></math>.
+Interpret the ratio only where
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>g</mi><mrow><mi>R</mi><mi>R</mi></mrow></msub><mo>&gt;</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">g_{RR}&gt;0</annotation></semantics></math>.
+A zero relative log means agreement with the reference. The
+<code>min_expected</code> argument of <code><a href="../reference/plot_pcf.html">plot_pcf()</a></code> filters on
+<code>expected_pairs</code> for display. It provides no significance
+test.</p>
+<p>The default reference
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>R</mi><annotation encoding="application/x-tex">R</annotation></semantics></math>
+contains all binned genes. With
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>N</mi><annotation encoding="application/x-tex">N</annotation></semantics></math>
+reference transcripts including both sets, the fraction of ordered pairs
+expected to be A–B under random labelling without replacement is
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>n</mi><mi>A</mi></msub><msub><mi>n</mi><mi>B</mi></msub><mo>−</mo><msub><mi>n</mi><mrow><mi>A</mi><mo>∩</mo><mi>B</mi></mrow></msub><mo stretchy="false" form="postfix">)</mo><mi>/</mi><mo stretchy="false" form="prefix">[</mo><mi>N</mi><mo stretchy="false" form="prefix">(</mo><mi>N</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">(n_A n_B - n_{A\cap B})/[N(N-1)]</annotation></semantics></math>.
+The ratio above uses
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>n</mi><mi>A</mi></msub><msub><mi>n</mi><mi>B</mi></msub><mi>/</mi><msup><mi>N</mi><mn>2</mn></msup></mrow><annotation encoding="application/x-tex">n_A n_B/N^2</annotation></semantics></math>,
+so its random-labelling interpretation is approximate for finite
+samples, especially for small overlapping sets. A separate reference
+panel defines a comparison to that panel’s spatial clustering.</p>
 </div>
 <div class="section level4">
 <h4 id="random-feature-log-gaussian-cox-process-fit_spatial_rff">Random-feature log-Gaussian Cox process —
@@ -788,21 +844,31 @@ y_{bj} \sim \mathrm{NB}(\mu_{bj}),\quad
 \log \mu_{bj} = \log a + \alpha_j + \sigma_0 f_0(u_b) + \sum_{k=1}^K L_{jk} f_k(u_b),
 \quad f_k(u) = \phi_k(u)^\top \gamma_k,
 </annotation></semantics></math></p>
-<p>with random Fourier features
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ϕ</mi><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><msqrt><mrow><mn>2</mn><mi>/</mi><mi>M</mi></mrow></msqrt><mspace width="0.167em"></mspace><mo stretchy="false" form="prefix">[</mo><mrow><mi mathvariant="normal">cos</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><msubsup><mi>ω</mi><mi>m</mi><mi>⊤</mi></msubsup><mi>u</mi><mi>/</mi><mi>ℓ</mi><mo>+</mo><msub><mi>b</mi><mi>m</mi></msub><mo stretchy="false" form="postfix">)</mo><msub><mo stretchy="false" form="postfix">]</mo><mi>m</mi></msub></mrow><annotation encoding="application/x-tex">\phi(u) = \sqrt{2/M}\,[\cos(\omega_m^\top u / \ell + b_m)]_m</annotation></semantics></math>,
+<p>with default random Fourier features
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>ϕ</mi><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><msup><mi>M</mi><mrow><mi>−</mi><mn>1</mn><mi>/</mi><mn>2</mn></mrow></msup><mo stretchy="false" form="prefix">[</mo><mrow><mi mathvariant="normal">cos</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><msubsup><mi>ω</mi><mi>m</mi><mi>⊤</mi></msubsup><mi>u</mi><mi>/</mi><mi>ℓ</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mrow><mi mathvariant="normal">sin</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><msubsup><mi>ω</mi><mi>m</mi><mi>⊤</mi></msubsup><mi>u</mi><mi>/</mi><mi>ℓ</mi><mo stretchy="false" form="postfix">)</mo><msubsup><mo stretchy="false" form="postfix">]</mo><mrow><mi>m</mi><mo>=</mo><mn>1</mn></mrow><mi>M</mi></msubsup></mrow><annotation encoding="application/x-tex">\phi(u) = M^{-1/2}[\cos(\omega_m^\top u / \ell),\sin(\omega_m^\top u / \ell)]_{m=1}^M</annotation></semantics></math>,
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>ω</mi><mi>m</mi></msub><mo>∼</mo><mi>N</mi><mo stretchy="false" form="prefix">(</mo><mn>0</mn><mo>,</mo><mi>I</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\omega_m \sim N(0, I)</annotation></semantics></math>
 (Gundersen, Zhang &amp; Engelhardt, AISTATS 2021). The coordinates
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>u</mi><mi>b</mi></msub><annotation encoding="application/x-tex">u_b</annotation></semantics></math>
-are observed, so only the fields and loadings are estimated (MAP,
-L-BFGS-B, analytic gradients). Model pair correlations follow from
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>g</mi><mrow><mi>A</mi><mi>B</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mrow><mi mathvariant="normal">exp</mi><mo>⁡</mo></mrow><mrow><mi mathvariant="normal">C</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">v</mi></mrow><mo stretchy="false" form="prefix">[</mo><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><msub><mi>λ</mi><mi>A</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><msub><mi>λ</mi><mi>B</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo>+</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">g_{AB}(r) = \exp \mathrm{Cov}[\log\lambda_A(u), \log\lambda_B(u + r)]</annotation></semantics></math>;
-removing
+are observed and the model is fitted by MAP (L-BFGS-B, analytic
+gradients). By default <code><a href="../reference/rff_pair_correlation.html">rff_pair_correlation()</a></code> applies the
+FFT estimator to fitted intensities (<code>method = "intensity"</code>).
+The alternative <code>method = "gaussian"</code> uses the Gaussian
+log-intensity identity
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>g</mi><mrow><mi>A</mi><mi>B</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mrow><mi mathvariant="normal">exp</mi><mo>⁡</mo></mrow><mrow><mi mathvariant="normal">C</mi><mi mathvariant="normal">o</mi><mi mathvariant="normal">v</mi></mrow><mo stretchy="false" form="prefix">[</mo><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><msub><mi>λ</mi><mi>A</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo stretchy="false" form="postfix">)</mo><mo>,</mo><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><msub><mi>λ</mi><mi>B</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>u</mi><mo>+</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">g_{AB}(r) = \exp \mathrm{Cov}[\log\lambda_A(u), \log\lambda_B(u + r)]</annotation></semantics></math>.
+Removing
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mn>0</mn></msub><annotation encoding="application/x-tex">f_0</annotation></semantics></math>
 gives the composition version. Because each
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>f</mi><mi>k</mi></msub><annotation encoding="application/x-tex">f_k</annotation></semantics></math>
 is a function of the coordinates, <code><a href="../reference/rff_fields.html">rff_fields()</a></code> evaluates
 the fitted (unit-variance) fields at any point - cell centroids or
 transcripts - and averages them per cell when a cell id is given.</p>
+<p>Fitted kernel length scales can depend strongly on initialization and
+bin size. Profile held-out likelihood with
+<code><a href="../reference/rff_lengthscale_profile.html">rff_lengthscale_profile()</a></code> and check
+<code>identifiable</code>, uncertainty and sensitivity to bin size.
+Treat the kernel-dependent <code><a href="../reference/rff_reach.html">rff_reach()</a></code> conversion as a
+guide to ranking spatial ranges. It cannot establish a physical
+interaction distance.</p>
 <p><strong>Residual factors.</strong> To look for spatial programs that
 known structure does not explain, a per-bin, per-gene log offset
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>o</mi><mrow><mi>b</mi><mi>j</mi></mrow></msub><annotation encoding="application/x-tex">o_{bj}</annotation></semantics></math>

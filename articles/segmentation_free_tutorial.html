@@ -109,11 +109,10 @@ to the number expected if the two patterns were independent.
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">log</mi><mo>⁡</mo></mrow><msub><mi>g</mi><mrow><mi>A</mi><mi>B</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo><mo>&gt;</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\log g_{AB}(r) &gt; 0</annotation></semantics></math>
 means co-localization at that distance.</li>
 <li>The <strong>relative</strong> version divides by the pair
-correlation of all transcripts. This equals the observed / expected
-ratio when gene labels are permuted over the fixed transcript positions,
-the same logic as the label permutation behind <code>log2_oe</code> in
-<code><a href="../reference/nhood_enrichment.html">nhood_enrichment()</a></code>, but continuous in distance and free of
-segmentation.</li>
+correlation of a reference panel (all binned genes by default). When all
+transcripts form the reference, this approximates observed / expected
+under random labelling in large samples. The log ratio uses natural
+logs, with zero at agreement with the reference.</li>
 <li>A <strong>model-based</strong> version fits a log-Gaussian Cox
 process in which each gene’s log-intensity is a mixture of a shared
 <em>cellularity</em> field and
@@ -123,12 +122,12 @@ spatial factors. Each factor is a Gaussian process approximated with
 latent variable model of Gundersen, Zhang &amp; Engelhardt (AISTATS
 2021), with the spatial coordinates as inputs. The model provides a
 <strong>composition</strong> pair correlation, which removes the
-cellularity field, and interpretable spatial scales (length
-scales).</li>
+cellularity field, and fitted kernel parameters that require separate
+validation.</li>
 </ul>
-<p>These functions are <strong>experimental</strong>: the interface may
-change, and the model is fitted by MAP in R (a JAX implementation is
-needed for whole Xenium sections).</p>
+<p>These interfaces are experimental. Start with empirical curves for
+whole sections and fit the more expensive model on regions of
+interest.</p>
 <p><strong>Contents</strong></p>
 <ol style="list-style-type: decimal">
 <li>Setup</li>
@@ -137,6 +136,7 @@ needed for whole Xenium sections).</p>
 <li>Case-control comparison</li>
 <li>Real data: Xenium mouse brain</li>
 <li>Practical guidance</li>
+<li>Co-localized transcript modules</li>
 </ol>
 <p><strong>How this module fits with related tools</strong></p>
 <p>Segmentation-free analysis already has powerful discovery tools. <a href="https://github.com/seqscope/ficture" class="external-link">FICTURE</a> (Si <em>et
@@ -148,11 +148,9 @@ designed to complement them, with a focus on <strong>quantifying and
 comparing co-localization</strong>:</p>
 <ul>
 <li>
-<strong>Calibrated effect size.</strong> The relative pair
-correlation is observed / expected under label shuffling with transcript
-positions fixed, the transcript-level counterpart of
-<code>log2_oe</code>; it stays at zero when only cellularity differs
-(Section 5).</li>
+<strong>Reference normalization.</strong> Comparing pairs to the
+same reference panel helps account for differences in cellularity
+between samples (Section 4).</li>
 <li>
 <strong>Distance as an explicit axis.</strong>
 <code><a href="../reference/pcf_matrix.html">pcf_matrix()</a></code> gives a co-localization curve over distance
@@ -163,8 +161,8 @@ for every pair at once (FFT).</li>
 <code><a href="../reference/compare_groups.html">compare_groups()</a></code>.</li>
 <li>
 <strong>A generative model when needed.</strong>
-<code><a href="../reference/fit_spatial_rff.html">fit_spatial_rff()</a></code> learns spatial length scales and
-separates cellularity from composition.</li>
+<code><a href="../reference/fit_spatial_rff.html">fit_spatial_rff()</a></code> models cellularity and composition
+separately.</li>
 <li>
 <strong>Any labelled points as input.</strong> Marker transcripts,
 or pixel-level factors, for example from FICTURE / punkst:</li>
@@ -224,11 +222,13 @@ so the model below is not tested on data from its own approximation.</p>
 <p>109557</p>
 </div>
 <p><img src="figures/segmentation_free_tutorial/fig-01.png" style="width:100.0%"></p>
-<p><code><a href="../reference/bin_transcripts.html">bin_transcripts()</a></code> counts transcripts per gene in square
-bins (4 µm here). <code><a href="../reference/pcf_cross.html">pcf_cross()</a></code> estimates
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>g</mi><mrow><mi>A</mi><mi>B</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">g_{AB}(r)</annotation></semantics></math>
-from the binned counts with FFTs and edge correction. Compare it with
-the closed-form truth for the relative pair correlation:</p>
+<p>The simulated tissue fills a square, so we keep every 4 µm bin with
+<code>tissue_radius = Inf</code>. In real tissue the default mask
+includes bins within two bins of a transcript. <code><a href="../reference/pcf_cross.html">pcf_cross()</a></code>
+uses the overlap of this mask at each grid displacement to correct for
+edges. With <code>relative = TRUE</code>, its <code>log_g</code> column
+holds the natural log relative curve. Compare it with the known
+simulation truth.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">b</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bin_transcripts.html">bin_transcripts</a></span><span class="op">(</span><span class="va">tx</span>, bin_size <span class="op">=</span> <span class="fl">4</span>, tissue_radius <span class="op">=</span> <span class="cn">Inf</span><span class="op">)</span></span>
 <span><span class="va">b</span></span>
@@ -264,6 +264,28 @@ clusters much more strongly with itself than with the other sets. The
 same happens with <code>log2_oe</code> when every cell type is spatially
 clustered. What matters for a case-control study is how this value
 <strong>changes</strong> between groups (section 4).</p>
+<div class="section level4">
+<h4 id="inspecting-support-and-plotting-several-pairs">Inspecting support and plotting several pairs<a class="anchor" aria-label="anchor" href="#inspecting-support-and-plotting-several-pairs"></a>
+</h4>
+<p>Use <code><a href="../reference/pcf_matrix.html">pcf_matrix()</a></code> to compute all pairs, including each
+set with itself. It reuses each set’s FFT. The default plot shows
+<code>log_g_rel</code>. For the full curve pass
+<code>value = "log_g"</code>. Pair labels follow the order of the named
+list.</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">pcf</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pcf_matrix.html">pcf_matrix</a></span><span class="op">(</span><span class="va">b</span>, <span class="va">sets</span>, r_max <span class="op">=</span> <span class="fl">60</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">pcf</span>, <span class="va">cluster_i</span> <span class="op">==</span> <span class="st">"A"</span> <span class="op">&amp;</span> <span class="va">cluster_j</span> <span class="op">==</span> <span class="st">"B"</span>,</span>
+<span>            select <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">r</span>, <span class="va">log_g_rel</span>, <span class="va">observed_pairs</span>, <span class="va">expected_pairs</span>,</span>
+<span>                       <span class="va">reference_observed_pairs</span>, <span class="va">n_lags</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/plot_pcf.html">plot_pcf</a></span><span class="op">(</span><span class="va">pcf</span>, pairs <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"A x B"</span>, <span class="st">"A x C"</span><span class="op">)</span>, min_expected <span class="op">=</span> <span class="fl">30</span><span class="op">)</span></span></code></pre></div>
+<p>Each row summarizes a distance interval (annulus) by its midpoint.
+<code>observed_pairs</code> counts ordered transcript pairs excluding
+self-pairs. <code>expected_pairs</code> uses homogeneous intensities
+over the mask. <code>n_lags</code> counts grid displacements with tissue
+overlap. Inspect sparse intervals and ensure the reference contains
+observed pairs. The example threshold of 30 filters the display by
+expected count only. It has no significance level.</p>
+</div>
 </div>
 <div class="section level3">
 <h3 id="the-random-feature-model">3. The random-feature model<a class="anchor" aria-label="anchor" href="#the-random-feature-model"></a>
@@ -287,7 +309,10 @@ Because the length scale enters through
 all parameters, including the
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>ℓ</mi><mi>k</mi></msub><annotation encoding="application/x-tex">\ell_k</annotation></semantics></math>,
 have closed-form gradients.</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<p>A fitted kernel length scale can remain close to its starting value
+or shrink towards the bin size. Section 6 shows how to check whether a
+particular program’s scale is identifiable.</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">t0</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Sys.time.html" class="external-link">Sys.time</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/fit_spatial_rff.html">fit_spatial_rff</a></span><span class="op">(</span><span class="va">b</span>, n_factors <span class="op">=</span> <span class="fl">4</span>, lengthscales <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">10</span>, <span class="fl">15</span>, <span class="fl">25</span>, <span class="fl">50</span><span class="op">)</span>,</span>
 <span>                       n_features <span class="op">=</span> <span class="fl">64</span>, max_iter <span class="op">=</span> <span class="fl">300</span><span class="op">)</span></span>
@@ -384,7 +409,7 @@ uses the closed form
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">exp</mi><mo>⁡</mo></mrow><mo stretchy="false" form="prefix">(</mo><msub><mi>C</mi><mrow><mi>A</mi><mi>B</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>r</mi><mo stretchy="false" form="postfix">)</mo><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">\exp(C_{AB}(r))</annotation></semantics></math>,
 which is exact only if the log-intensities really are Gaussian. The
 truth here <em>is</em> Gaussian, so both can be checked:</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">comp</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"A"</span>, <span class="st">"B"</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"A"</span>, <span class="st">"C"</span><span class="op">)</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">p</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">f</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">m</span><span class="op">)</span> <span class="fu"><a href="../reference/rff_pair_correlation.html">rff_pair_correlation</a></span><span class="op">(</span><span class="va">fit</span>, <span class="va">sets</span><span class="op">[[</span><span class="va">p</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">]</span>, <span class="va">sets</span><span class="op">[[</span><span class="va">p</span><span class="op">[</span><span class="fl">2</span><span class="op">]</span><span class="op">]</span><span class="op">]</span>, <span class="va">r_grid</span>, <span class="st">"composition"</span>, method <span class="op">=</span> <span class="va">m</span><span class="op">)</span><span class="op">$</span><span class="va">log_g</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>pair <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="va">p</span>, collapse <span class="op">=</span> <span class="st">"-"</span><span class="op">)</span>, r <span class="op">=</span> <span class="va">r_grid</span>, source <span class="op">=</span> <span class="st">"model, intensity"</span>, log_g <span class="op">=</span> <span class="fu">f</span><span class="op">(</span><span class="st">"intensity"</span><span class="op">)</span><span class="op">)</span>,</span>
@@ -422,7 +447,7 @@ and 0.9 in cases, so A–B co-localize more strongly in cases.
 <code><a href="../reference/colocalization_per_sample.html">colocalization_per_sample()</a></code> returns one row per sample ×
 pair × distance, ready for <code><a href="../reference/compare_groups.html">compare_groups()</a></code> with
 <code>pair_keys = c("cluster_i", "cluster_j", "r")</code>.</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">gs8</span> <span class="op">&lt;-</span> <span class="va">LETTERS</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">8</span><span class="op">]</span></span>
 <span><span class="va">cc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simulate_transcripts_groups.html">simulate_transcripts_groups</a></span><span class="op">(</span><span class="fl">6</span>, group_coloc <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>control <span class="op">=</span> <span class="fl">0.3</span>, case <span class="op">=</span> <span class="fl">0.9</span><span class="op">)</span>,</span>
 <span>                                  gene_sets <span class="op">=</span> <span class="va">gs8</span>, n_genes_per_set <span class="op">=</span> <span class="fl">3</span>,</span>
@@ -780,7 +805,7 @@ A-C
 </tbody>
 </table>
 </div>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">plot_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">emp_cc</span>, score <span class="op">=</span> <span class="st">"relative (empirical)"</span><span class="op">)</span>,</span>
 <span>                 <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">mod_cc</span>, score <span class="op">=</span> <span class="st">"composition (model)"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">plot_df</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">plot_df</span>, <span class="va">r</span> <span class="op">==</span> <span class="fl">16</span><span class="op">)</span></span>
@@ -811,7 +836,7 @@ the next simulation <strong>co-localization is identical</strong> in
 both groups, but cellularity varies more in cases
 (<code>density_sd</code> 0.8 vs 0.3). A good score must not call a
 difference here.</p>
-<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">a</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simulate_transcripts_groups.html">simulate_transcripts_groups</a></span><span class="op">(</span><span class="fl">6</span>, group_coloc <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>control <span class="op">=</span> <span class="fl">0.6</span><span class="op">)</span>, gene_sets <span class="op">=</span> <span class="va">gs8</span>, n_genes_per_set <span class="op">=</span> <span class="fl">3</span>,</span>
 <span>                                 size <span class="op">=</span> <span class="fl">300</span>, rate <span class="op">=</span> <span class="fl">0.03</span>, density_sd <span class="op">=</span> <span class="fl">0.3</span>, seed <span class="op">=</span> <span class="fl">8</span><span class="op">)</span></span>
 <span><span class="va">b2</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/simulate_transcripts_groups.html">simulate_transcripts_groups</a></span><span class="op">(</span><span class="fl">6</span>, group_coloc <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>case <span class="op">=</span> <span class="fl">0.6</span><span class="op">)</span>, gene_sets <span class="op">=</span> <span class="va">gs8</span>, n_genes_per_set <span class="op">=</span> <span class="fl">3</span>,</span>
@@ -866,7 +891,11 @@ table is needed (183 MB). It is downloaded once into the user cache
 directory. <code><a href="../reference/read_xenium_transcripts.html">read_xenium_transcripts()</a></code> handles older outputs
 that store gene names as binary, filters on <code>qv &gt;= 20</code>,
 and drops control probes.</p>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<p>Install the R package <code>arrow</code> for Parquet input. The saved
+Xenium outputs and figures come from an earlier run. The code below now
+batches the empirical pair calculations with <code><a href="../reference/pcf_matrix.html">pcf_matrix()</a></code>.
+Recorded timings apply only to the original run.</p>
+<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">cache</span> <span class="op">&lt;-</span> <span class="fu">tools</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/tools/userdir.html" class="external-link">R_user_dir</a></span><span class="op">(</span><span class="st">"COHALU"</span>, <span class="st">"cache"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/files2.html" class="external-link">dir.create</a></span><span class="op">(</span><span class="va">cache</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span>, showWarnings <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="va">pq</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">cache</span>, <span class="st">"Xenium_V1_FF_Mouse_Brain_Coronal_Subset_CTX_HP_transcripts.parquet"</span><span class="op">)</span></span>
@@ -899,7 +928,7 @@ and drops control probes.</p>
 <p>248</p>
 </div>
 <p>Marker gene sets for nine brain cell types, all in the panel:</p>
-<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">brain_sets</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span></span>
 <span>  Endothelial <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Cldn5"</span>, <span class="st">"Pecam1"</span>, <span class="st">"Kdr"</span>, <span class="st">"Emcn"</span>, <span class="st">"Adgrl4"</span>, <span class="st">"Fgd5"</span>, <span class="st">"Cd93"</span>, <span class="st">"Nostrin"</span><span class="op">)</span>,</span>
 <span>  Astrocyte   <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Aqp4"</span>, <span class="st">"Gfap"</span>, <span class="st">"Slc39a12"</span>, <span class="st">"Acsbg1"</span>, <span class="st">"Ntsr2"</span><span class="op">)</span>,</span>
@@ -926,33 +955,25 @@ and drops control probes.</p>
 <span>       x <span class="op">=</span> <span class="st">"µm"</span>, y <span class="op">=</span> <span class="st">"µm"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="va">theme_tut</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme</a></span><span class="op">(</span>axis.text <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_blank</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p><img src="figures/segmentation_free_tutorial/fig-06.png" style="width:100.0%"></p>
-<p>Bin the whole section (4 µm bins, about 1.2 million bins) and compute
-the relative pair correlation for every pair of cell types. The pair
-correlation of all transcripts is computed once and reused.</p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">t0</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Sys.time.html" class="external-link">Sys.time</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="va">xb</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bin_transcripts.html">bin_transcripts</a></span><span class="op">(</span><span class="va">xtx</span>, bin_size <span class="op">=</span> <span class="fl">4</span><span class="op">)</span></span>
+<p>Bin the whole section once, retaining all genes for the reference and
+the module analysis in Section 7. Compute all 45 pairs of marker sets in
+one call. The 4 µm intervals have midpoints at 2, 6, 10, 14, … µm, so
+the heatmap at 12 µm interpolates between neighbouring log ratios.</p>
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">xb</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bin_transcripts.html">bin_transcripts</a></span><span class="op">(</span><span class="va">xtx</span>, bin_size <span class="op">=</span> <span class="fl">4</span><span class="op">)</span></span>
 <span><span class="va">xb</span></span>
-<span><span class="va">tt</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pcf_cross.html">pcf_cross</a></span><span class="op">(</span><span class="va">xb</span>, <span class="va">xb</span><span class="op">$</span><span class="va">genes</span>, <span class="va">xb</span><span class="op">$</span><span class="va">genes</span>, r_max <span class="op">=</span> <span class="fl">90</span><span class="op">)</span></span>
 <span><span class="va">nm</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">brain_sets</span><span class="op">)</span></span>
-<span><span class="va">xres</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="kw">for</span> <span class="op">(</span><span class="va">i</span> <span class="kw">in</span> <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="va">nm</span><span class="op">)</span><span class="op">)</span> <span class="kw">for</span> <span class="op">(</span><span class="va">j</span> <span class="kw">in</span> <span class="va">i</span><span class="op">:</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">nm</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pcf_cross.html">pcf_cross</a></span><span class="op">(</span><span class="va">xb</span>, <span class="va">brain_sets</span><span class="op">[[</span><span class="va">nm</span><span class="op">[</span><span class="va">i</span><span class="op">]</span><span class="op">]</span><span class="op">]</span>, <span class="va">brain_sets</span><span class="op">[[</span><span class="va">nm</span><span class="op">[</span><span class="va">j</span><span class="op">]</span><span class="op">]</span><span class="op">]</span>, r_max <span class="op">=</span> <span class="fl">90</span><span class="op">)</span></span>
-<span>  <span class="va">xres</span><span class="op">[[</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">xres</span><span class="op">)</span> <span class="op">+</span> <span class="fl">1</span><span class="op">]</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>a <span class="op">=</span> <span class="va">nm</span><span class="op">[</span><span class="va">i</span><span class="op">]</span>, b <span class="op">=</span> <span class="va">nm</span><span class="op">[</span><span class="va">j</span><span class="op">]</span>, r <span class="op">=</span> <span class="va">p</span><span class="op">$</span><span class="va">r</span>, log_g_rel <span class="op">=</span> <span class="va">p</span><span class="op">$</span><span class="va">log_g</span> <span class="op">-</span> <span class="va">tt</span><span class="op">$</span><span class="va">log_g</span><span class="op">)</span></span>
-<span><span class="op">}</span></span>
-<span><span class="va">xres</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="va">xres</span><span class="op">)</span></span>
-<span><span class="co"># values at r = 12 µm (annulus midpoints are 2, 6, 10, ... µm, so interpolate)</span></span>
-<span><span class="va">xres12</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/split.html" class="external-link">split</a></span><span class="op">(</span><span class="va">xres</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="va">xres</span><span class="op">$</span><span class="va">a</span>, <span class="va">xres</span><span class="op">$</span><span class="va">b</span><span class="op">)</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">d</span><span class="op">)</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>a <span class="op">=</span> <span class="va">d</span><span class="op">$</span><span class="va">a</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, b <span class="op">=</span> <span class="va">d</span><span class="op">$</span><span class="va">b</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, r <span class="op">=</span> <span class="fl">12</span>, log_g_rel <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/approxfun.html" class="external-link">approx</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">r</span>, <span class="va">d</span><span class="op">$</span><span class="va">log_g_rel</span>, xout <span class="op">=</span> <span class="fl">12</span><span class="op">)</span><span class="op">$</span><span class="va">y</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/Sys.time.html" class="external-link">Sys.time</a></span><span class="op">(</span><span class="op">)</span> <span class="op">-</span> <span class="va">t0</span></span></code></pre></div>
+<span><span class="va">xres</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pcf_matrix.html">pcf_matrix</a></span><span class="op">(</span><span class="va">xb</span>, <span class="va">brain_sets</span>, r_max <span class="op">=</span> <span class="fl">90</span><span class="op">)</span></span>
+<span><span class="va">xres12</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/split.html" class="external-link">split</a></span><span class="op">(</span><span class="va">xres</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste</a></span><span class="op">(</span><span class="va">xres</span><span class="op">$</span><span class="va">cluster_i</span>, <span class="va">xres</span><span class="op">$</span><span class="va">cluster_j</span><span class="op">)</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">d</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>a <span class="op">=</span> <span class="va">d</span><span class="op">$</span><span class="va">cluster_i</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, b <span class="op">=</span> <span class="va">d</span><span class="op">$</span><span class="va">cluster_j</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span>, r <span class="op">=</span> <span class="fl">12</span>,</span>
+<span>             log_g_rel <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/approxfun.html" class="external-link">approx</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">r</span>, <span class="va">d</span><span class="op">$</span><span class="va">log_g_rel</span>, xout <span class="op">=</span> <span class="fl">12</span><span class="op">)</span><span class="op">$</span><span class="va">y</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <pre class="output"><code>&lt;binned_transcripts&gt; 1361 x 882 bins of 4 (922805 in tissue), 248 genes, 9447344 transcripts</code></pre>
-<pre class="output"><code>Time difference of 2.328136 mins</code></pre>
 <div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">show</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>pair <span class="op">=</span> <span class="st">"Endothelial-SMC"</span>,  <span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">xres</span>, <span class="va">a</span> <span class="op">==</span> <span class="st">"Endothelial"</span> <span class="op">&amp;</span> <span class="va">b</span> <span class="op">==</span> <span class="st">"SMC"</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>pair <span class="op">=</span> <span class="st">"Oligo-OPC"</span>,        <span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">xres</span>, <span class="va">a</span> <span class="op">==</span> <span class="st">"Oligo"</span> <span class="op">&amp;</span> <span class="va">b</span> <span class="op">==</span> <span class="st">"OPC"</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>pair <span class="op">=</span> <span class="st">"Endothelial-Microglia"</span>, <span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">xres</span>, <span class="va">a</span> <span class="op">==</span> <span class="st">"Endothelial"</span> <span class="op">&amp;</span> <span class="va">b</span> <span class="op">==</span> <span class="st">"Microglia"</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>pair <span class="op">=</span> <span class="st">"Oligo-Excitatory"</span>, <span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">xres</span>, <span class="va">a</span> <span class="op">==</span> <span class="st">"Oligo"</span> <span class="op">&amp;</span> <span class="va">b</span> <span class="op">==</span> <span class="st">"Excitatory"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>pair <span class="op">=</span> <span class="st">"Endothelial-SMC"</span>,  <span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">xres</span>, <span class="va">cluster_i</span> <span class="op">==</span> <span class="st">"Endothelial"</span> <span class="op">&amp;</span> <span class="va">cluster_j</span> <span class="op">==</span> <span class="st">"SMC"</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>pair <span class="op">=</span> <span class="st">"Oligo-OPC"</span>,        <span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">xres</span>, <span class="va">cluster_i</span> <span class="op">==</span> <span class="st">"Oligo"</span> <span class="op">&amp;</span> <span class="va">cluster_j</span> <span class="op">==</span> <span class="st">"OPC"</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>pair <span class="op">=</span> <span class="st">"Endothelial-Microglia"</span>, <span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">xres</span>, <span class="va">cluster_i</span> <span class="op">==</span> <span class="st">"Endothelial"</span> <span class="op">&amp;</span> <span class="va">cluster_j</span> <span class="op">==</span> <span class="st">"Microglia"</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>pair <span class="op">=</span> <span class="st">"Oligo-Excitatory"</span>, <span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">xres</span>, <span class="va">cluster_i</span> <span class="op">==</span> <span class="st">"Oligo"</span> <span class="op">&amp;</span> <span class="va">cluster_j</span> <span class="op">==</span> <span class="st">"Excitatory"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">show</span> <span class="op">&lt;-</span> <span class="va">show</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/is.finite.html" class="external-link">is.finite</a></span><span class="op">(</span><span class="va">show</span><span class="op">$</span><span class="va">log_g_rel</span><span class="op">)</span>, <span class="op">]</span></span>
 <span><span class="va">show</span><span class="op">$</span><span class="va">pair</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">show</span><span class="op">$</span><span class="va">pair</span>, levels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="va">show</span><span class="op">$</span><span class="va">pair</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
@@ -1054,8 +1075,21 @@ one cell diameter (here about 10–20 µm).</p>
 <h4 id="the-random-feature-model-on-a-region">The random-feature model on a region<a class="anchor" aria-label="anchor" href="#the-random-feature-model-on-a-region"></a>
 </h4>
 <p>The model is fitted to an 800 × 800 µm region spanning deep cortex,
-white matter and hippocampus (8 µm bins, marker genes only).</p>
+white matter and hippocampus (8 µm bins, marker genes only). To
+reproduce the saved example, the next cell selects markers before
+binning. This makes both the mask and the reference marker-dependent.
+For a new analysis, pass the full quality-filtered table to
+<code><a href="../reference/bin_transcripts.html">bin_transcripts()</a></code> and select the genes there. The following
+alternative keeps the same marker panel for counts and uses all
+transcripts inside the inclusive crop for the mask.</p>
 <div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">cb_full_mask</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bin_transcripts.html">bin_transcripts</a></span><span class="op">(</span><span class="va">xtx</span>, bin_size <span class="op">=</span> <span class="fl">8</span>, bbox <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2600</span>, <span class="fl">3400</span>, <span class="fl">1700</span>, <span class="fl">2500</span><span class="op">)</span>,</span>
+<span>                                genes <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">set_of</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p>For an all-gene reference, also omit <code>genes</code>. Keep the
+reference consistent when comparing samples. The factor labels in the
+saved figure give fitted kernel parameters for this run. They cannot
+establish a physical interaction range.</p>
+<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">crop</span> <span class="op">&lt;-</span> <span class="va">xtx</span><span class="op">[</span><span class="va">xtx</span><span class="op">$</span><span class="va">x</span> <span class="op">&gt;=</span> <span class="fl">2600</span> <span class="op">&amp;</span> <span class="va">xtx</span><span class="op">$</span><span class="va">x</span> <span class="op">&lt;</span> <span class="fl">3400</span> <span class="op">&amp;</span> <span class="va">xtx</span><span class="op">$</span><span class="va">y</span> <span class="op">&gt;=</span> <span class="fl">1700</span> <span class="op">&amp;</span> <span class="va">xtx</span><span class="op">$</span><span class="va">y</span> <span class="op">&lt;</span> <span class="fl">2500</span> <span class="op">&amp;</span> <span class="va">xtx</span><span class="op">$</span><span class="va">gene</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">set_of</span><span class="op">)</span>, <span class="op">]</span></span>
 <span><span class="va">cb</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/bin_transcripts.html">bin_transcripts</a></span><span class="op">(</span><span class="va">crop</span>, bin_size <span class="op">=</span> <span class="fl">8</span><span class="op">)</span></span>
 <span><span class="va">t0</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Sys.time.html" class="external-link">Sys.time</a></span><span class="op">(</span><span class="op">)</span></span>
@@ -1068,7 +1102,7 @@ white matter and hippocampus (8 µm bins, marker genes only).</p>
   factor length scales: 8.05, 12.1, 17.6, 36, 80.8, 96.2 
   cellularity field: sd 0.03, length scale 35.4
   convergence: 1 (NEW_X)</code></pre>
-<div class="sourceCode" id="cb27"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ord</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="va">cfit</span><span class="op">$</span><span class="va">lengthscales</span><span class="op">)</span></span>
 <span><span class="va">fields</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">ord</span>, <span class="kw">function</span><span class="op">(</span><span class="va">k</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">cb</span><span class="op">$</span><span class="va">coords</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"x"</span>, <span class="st">"y"</span><span class="op">)</span><span class="op">]</span>, value <span class="op">=</span> <span class="va">cfit</span><span class="op">$</span><span class="va">field_grid</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"factor"</span>, <span class="va">k</span><span class="op">)</span><span class="op">]</span>,</span>
@@ -1118,16 +1152,18 @@ white matter and hippocampus (8 µm bins, marker genes only).</p>
 </ol>
 </div>
 <p><img src="figures/segmentation_free_tutorial/fig-10.png" style="width:100.0%"></p>
-<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">tt_c</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pcf_cross.html">pcf_cross</a></span><span class="op">(</span><span class="va">cb</span>, <span class="va">cb</span><span class="op">$</span><span class="va">genes</span>, <span class="va">cb</span><span class="op">$</span><span class="va">genes</span>, r_max <span class="op">=</span> <span class="fl">50</span>, r_step <span class="op">=</span> <span class="fl">8</span><span class="op">)</span></span>
-<span><span class="va">agree</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq_along</a></span><span class="op">(</span><span class="va">nm</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">i</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/base/do.call.html" class="external-link">do.call</a></span><span class="op">(</span><span class="va">rbind</span>, <span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">lapply</a></span><span class="op">(</span><span class="va">i</span><span class="op">:</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">nm</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">j</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">e</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pcf_cross.html">pcf_cross</a></span><span class="op">(</span><span class="va">cb</span>, <span class="va">brain_sets</span><span class="op">[[</span><span class="va">nm</span><span class="op">[</span><span class="va">i</span><span class="op">]</span><span class="op">]</span><span class="op">]</span>, <span class="va">brain_sets</span><span class="op">[[</span><span class="va">nm</span><span class="op">[</span><span class="va">j</span><span class="op">]</span><span class="op">]</span><span class="op">]</span>, r_max <span class="op">=</span> <span class="fl">50</span>, r_step <span class="op">=</span> <span class="fl">8</span><span class="op">)</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>a <span class="op">=</span> <span class="va">nm</span><span class="op">[</span><span class="va">i</span><span class="op">]</span>, b <span class="op">=</span> <span class="va">nm</span><span class="op">[</span><span class="va">j</span><span class="op">]</span>,</span>
-<span>             empirical <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/approxfun.html" class="external-link">approx</a></span><span class="op">(</span><span class="va">e</span><span class="op">$</span><span class="va">r</span>, <span class="va">e</span><span class="op">$</span><span class="va">log_g</span> <span class="op">-</span> <span class="va">tt_c</span><span class="op">$</span><span class="va">log_g</span>, xout <span class="op">=</span> <span class="fl">20</span><span class="op">)</span><span class="op">$</span><span class="va">y</span>,</span>
-<span>             intensity <span class="op">=</span> <span class="fu"><a href="../reference/rff_pair_correlation.html">rff_pair_correlation</a></span><span class="op">(</span><span class="va">cfit</span>, <span class="va">brain_sets</span><span class="op">[[</span><span class="va">nm</span><span class="op">[</span><span class="va">i</span><span class="op">]</span><span class="op">]</span><span class="op">]</span>, <span class="va">brain_sets</span><span class="op">[[</span><span class="va">nm</span><span class="op">[</span><span class="va">j</span><span class="op">]</span><span class="op">]</span><span class="op">]</span>, <span class="fl">20</span>, <span class="st">"relative"</span><span class="op">)</span><span class="op">$</span><span class="va">log_g</span>,</span>
-<span>             gaussian <span class="op">=</span> <span class="fu"><a href="../reference/rff_pair_correlation.html">rff_pair_correlation</a></span><span class="op">(</span><span class="va">cfit</span>, <span class="va">brain_sets</span><span class="op">[[</span><span class="va">nm</span><span class="op">[</span><span class="va">i</span><span class="op">]</span><span class="op">]</span><span class="op">]</span>, <span class="va">brain_sets</span><span class="op">[[</span><span class="va">nm</span><span class="op">[</span><span class="va">j</span><span class="op">]</span><span class="op">]</span><span class="op">]</span>, <span class="fl">20</span>, <span class="st">"relative"</span>,</span>
-<span>                                             method <span class="op">=</span> <span class="st">"gaussian"</span><span class="op">)</span><span class="op">$</span><span class="va">log_g</span><span class="op">)</span></span>
-<span><span class="op">}</span><span class="op">)</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">crop_pcf</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pcf_matrix.html">pcf_matrix</a></span><span class="op">(</span><span class="va">cb</span>, <span class="va">brain_sets</span>, r_max <span class="op">=</span> <span class="fl">50</span>, r_step <span class="op">=</span> <span class="fl">8</span><span class="op">)</span></span>
+<span><span class="va">agree</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/with.html" class="external-link">with</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">crop_pcf</span>, <span class="va">r</span> <span class="op">==</span> <span class="fl">20</span><span class="op">)</span>,</span>
+<span>              <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>a <span class="op">=</span> <span class="va">cluster_i</span>, b <span class="op">=</span> <span class="va">cluster_j</span>, empirical <span class="op">=</span> <span class="va">log_g_rel</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">model_at_20</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">method</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/mapply.html" class="external-link">mapply</a></span><span class="op">(</span><span class="kw">function</span><span class="op">(</span><span class="va">a</span>, <span class="va">b</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="fu"><a href="../reference/rff_pair_correlation.html">rff_pair_correlation</a></span><span class="op">(</span><span class="va">cfit</span>, <span class="va">brain_sets</span><span class="op">[[</span><span class="va">a</span><span class="op">]</span><span class="op">]</span>, <span class="va">brain_sets</span><span class="op">[[</span><span class="va">b</span><span class="op">]</span><span class="op">]</span>, <span class="fl">20</span>,</span>
+<span>                         type <span class="op">=</span> <span class="st">"relative"</span>, method <span class="op">=</span> <span class="va">method</span><span class="op">)</span><span class="op">$</span><span class="va">log_g</span></span>
+<span>  <span class="op">}</span>, <span class="va">agree</span><span class="op">$</span><span class="va">a</span>, <span class="va">agree</span><span class="op">$</span><span class="va">b</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span><span class="va">agree</span><span class="op">$</span><span class="va">intensity</span> <span class="op">&lt;-</span> <span class="fu">model_at_20</span><span class="op">(</span><span class="st">"intensity"</span><span class="op">)</span></span>
+<span><span class="va">agree</span><span class="op">$</span><span class="va">gaussian</span> <span class="op">&lt;-</span> <span class="fu">model_at_20</span><span class="op">(</span><span class="st">"gaussian"</span><span class="op">)</span></span>
 <span><span class="va">agree_long</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">rbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">agree</span><span class="op">[</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">3</span><span class="op">]</span>, model <span class="op">=</span> <span class="va">agree</span><span class="op">$</span><span class="va">intensity</span>, method <span class="op">=</span> <span class="st">"intensity (default)"</span><span class="op">)</span>,</span>
 <span>                    <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span><span class="va">agree</span><span class="op">[</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">3</span><span class="op">]</span>, model <span class="op">=</span> <span class="va">agree</span><span class="op">$</span><span class="va">gaussian</span>, method <span class="op">=</span> <span class="st">"gaussian"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/aggregate.html" class="external-link">aggregate</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/MathFun.html" class="external-link">abs</a></span><span class="op">(</span><span class="va">empirical</span> <span class="op">-</span> <span class="va">model</span><span class="op">)</span> <span class="op">~</span> <span class="va">method</span>, data <span class="op">=</span> <span class="va">agree_long</span>, FUN <span class="op">=</span> <span class="va">mean</span><span class="op">)</span></span>
@@ -1138,7 +1174,7 @@ white matter and hippocampus (8 µm bins, marker genes only).</p>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_point.html" class="external-link">geom_point</a></span><span class="op">(</span>size <span class="op">=</span> <span class="fl">2.2</span>, color <span class="op">=</span> <span class="st">"#2a78d6"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/facet_wrap.html" class="external-link">facet_wrap</a></span><span class="op">(</span><span class="op">~</span> <span class="va">method</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>title <span class="op">=</span> <span class="st">"Model vs empirical relative log g at 20 µm (45 pairs)"</span>,</span>
-<span>       subtitle <span class="op">=</span> <span class="st">"dashed line = identity"</span>, x <span class="op">=</span> <span class="st">"empirical (pcf_cross)"</span>, y <span class="op">=</span> <span class="st">"model (rff_pair_correlation)"</span><span class="op">)</span> <span class="op">+</span></span>
+<span>       subtitle <span class="op">=</span> <span class="st">"dashed line = identity"</span>, x <span class="op">=</span> <span class="st">"empirical (pcf_matrix)"</span>, y <span class="op">=</span> <span class="st">"model (rff_pair_correlation)"</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="va">theme_tut</span></span></code></pre></div>
 <div class="nb-output">
 <table class="table dataframe">
@@ -1195,12 +1231,12 @@ log-intensity is not Gaussian.</p>
 </h3>
 <ol style="list-style-type: decimal">
 <li>
-<strong>Start model-free.</strong>
-<code>pcf_cross(relative = TRUE)</code> /
-<code>colocalization_per_sample(method = "empirical")</code> is fast (a
-whole Xenium section with 45 pairs takes 1–2 minutes), makes no
-distributional assumption, and is robust to cellularity
-differences.</li>
+<strong>Start model-free.</strong> Use
+<code>pcf_cross(relative = TRUE)</code> for a single pair,
+<code><a href="../reference/pcf_matrix.html">pcf_matrix()</a></code> for many pairs and
+<code>colocalization_per_sample(method = "empirical")</code> for
+multiple samples. Check pair counts, the tissue mask and the reference
+panel before comparing curves.</li>
 <li>
 <strong>Read cross-type co-localization at
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>r</mi><mo>≳</mo></mrow><annotation encoding="application/x-tex">r \gtrsim</annotation></semantics></math>
@@ -1213,19 +1249,24 @@ With several sections per patient, apply
 <code><a href="../reference/summarize_by_patient.html">summarize_by_patient()</a></code> or use <code>method = "lmm"</code>
 with <code>patient_key</code>, as in the case-control tutorial.</li>
 <li>
-<strong>Use the model for composition and spatial scales.</strong>
+<strong>Use the model for composition.</strong>
 <code>rff_pair_correlation(type = "composition")</code> removes the
-cellularity field, and the fitted length scales show at which scale each
-spatial program operates. With few cell types, use
-<code>offset = "smoothed_total"</code> with reference
-<code>offset_genes</code>.</li>
+fitted cellularity field. With few cell types, consider
+<code>offset = "smoothed_total"</code> with independent reference genes
+for composition analysis.</li>
 <li>
-<strong>Limitations (experimental).</strong> MAP fitting in R (about
-1 minute per 10,000 bins and 40 genes) limits the model to regions; the
-Dirichlet-process spectral mixture and Gibbs sampler of the original
-RFLVM are not implemented yet; model-based estimates are shrunk towards
-0 at short range.</li>
+<strong>Check scale estimates separately.</strong> Profile a factor
+by held-out likelihood on a fit with the default area offset, such as
+<code>fit</code> from Section 3. Profiling can take several refits.</li>
 </ol>
+<div class="sourceCode" id="cb30"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">pr</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/rff_lengthscale_profile.html">rff_lengthscale_profile</a></span><span class="op">(</span><span class="va">fit</span>, <span class="va">b</span>, factors <span class="op">=</span> <span class="fl">1</span>, ls_grid <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">5</span>, <span class="fl">10</span>, <span class="fl">20</span>, <span class="fl">40</span>, <span class="fl">80</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">pr</span><span class="op">$</span><span class="va">summary</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"factor"</span>, <span class="st">"lengthscale"</span>, <span class="st">"lower"</span>, <span class="st">"upper"</span>, <span class="st">"identifiable"</span>, <span class="st">"reach"</span><span class="op">)</span><span class="op">]</span></span></code></pre></div>
+<p>Read estimates with <code>identifiable = FALSE</code> as bounds.
+Check uncertainty and repeat the fit and profile at several bin sizes.
+The <code>reach</code> column uses <code><a href="../reference/rff_reach.html">rff_reach()</a></code> with an
+assumed decay kernel. Use it to rank well-resolved spatial scales and
+validate any proposed physical distances independently.</p>
 </div>
 <div class="section level3">
 <h3 id="without-gene-sets-co-localized-transcript-modules">7. Without gene sets: co-localized transcript modules<a class="anchor" aria-label="anchor" href="#without-gene-sets-co-localized-transcript-modules"></a>
@@ -1243,7 +1284,7 @@ sets (pathways or cell-type markers; hypergeometric test, BH).
 service (needs the enrichR package and internet access).</p>
 <p>First the simulated tissue from section 2, where the three gene sets
 are known:</p>
-<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb31"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">Msim</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/colocalization_gene_matrix.html">colocalization_gene_matrix</a></span><span class="op">(</span><span class="va">b</span>, radius <span class="op">=</span> <span class="fl">12</span><span class="op">)</span></span>
 <span><span class="va">mods_sim</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/colocalization_modules.html">colocalization_modules</a></span><span class="op">(</span><span class="va">Msim</span>, n_modules <span class="op">=</span> <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="va">mods_sim</span><span class="op">$</span><span class="va">summary</span></span>
@@ -1501,7 +1542,7 @@ C_3, C_4, C_1, C_2, C_5
 <p>Then all 248 genes of the mouse brain section (4 µm bins from section
 5). The marker gene sets are used only to interpret the modules, not to
 find them.</p>
-<div class="sourceCode" id="cb30"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb32"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">t0</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/Sys.time.html" class="external-link">Sys.time</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="va">Mb</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/colocalization_gene_matrix.html">colocalization_gene_matrix</a></span><span class="op">(</span><span class="va">xb</span>, radius <span class="op">=</span> <span class="fl">20</span>, min_count <span class="op">=</span> <span class="fl">200</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/difftime.html" class="external-link">difftime</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Sys.time.html" class="external-link">Sys.time</a></span><span class="op">(</span><span class="op">)</span>, <span class="va">t0</span>, units <span class="op">=</span> <span class="st">"secs"</span><span class="op">)</span></span>
@@ -1859,7 +1900,7 @@ Ntsr2, Acsbg1
 </tbody>
 </table>
 </div>
-<div class="sourceCode" id="cb32"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb34"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ord</span> <span class="op">&lt;-</span> <span class="va">mods_b</span><span class="op">$</span><span class="va">tree</span><span class="op">$</span><span class="va">order</span>; <span class="va">gn</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">Mb</span><span class="op">)</span><span class="op">[</span><span class="va">ord</span><span class="op">]</span></span>
 <span><span class="va">hm</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>i <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">gn</span>, levels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rev.html" class="external-link">rev</a></span><span class="op">(</span><span class="va">gn</span><span class="op">)</span><span class="op">)</span>, j <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">gn</span>, levels <span class="op">=</span> <span class="va">gn</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">hm</span><span class="op">$</span><span class="va">v</span> <span class="op">&lt;-</span> <span class="va">Mb</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character</a></span><span class="op">(</span><span class="va">hm</span><span class="op">$</span><span class="va">i</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character</a></span><span class="op">(</span><span class="va">hm</span><span class="op">$</span><span class="va">j</span><span class="op">)</span><span class="op">)</span><span class="op">]</span></span>
@@ -1869,7 +1910,7 @@ Ntsr2, Acsbg1
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/coord_fixed.html" class="external-link">coord_equal</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>title <span class="op">=</span> <span class="st">"Mouse brain: 248 genes clustered without gene sets"</span>, x <span class="op">=</span> <span class="cn">NULL</span>, y <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggtheme.html" class="external-link">theme_minimal</a></span><span class="op">(</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/theme.html" class="external-link">theme</a></span><span class="op">(</span>axis.text <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_blank</a></span><span class="op">(</span><span class="op">)</span>, panel.grid <span class="op">=</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/element.html" class="external-link">element_blank</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p><img src="figures/segmentation_free_tutorial/fig-12.png" style="width:100.0%"></p>
-<div class="sourceCode" id="cb33"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb35"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/sessionInfo.html" class="external-link">sessionInfo</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 <pre class="output"><code>R version 4.3.2 (2023-10-31)
 Platform: aarch64-apple-darwin20 (64-bit)

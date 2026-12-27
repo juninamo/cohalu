@@ -66,6 +66,16 @@
 <h3 id="package-documentation-development-version">Package documentation<a class="anchor" aria-label="anchor" href="#package-documentation-development-version"></a></h3>
 <ul><li>Fixed truncated percentages and matrix products in the RFF help pages and documented the <code>min_r</code> argument to <code><a href="../reference/rff_report.html">rff_report()</a></code>.</li>
 </ul></div>
+<div class="section level3">
+<h3 id="segmentation-free-pcf-accuracy-speed-and-visualization-development-version">Segmentation-free PCF accuracy, speed and visualization<a class="anchor" aria-label="anchor" href="#segmentation-free-pcf-accuracy-speed-and-visualization-development-version"></a></h3>
+<ul><li>
+<code><a href="../reference/bin_transcripts.html">bin_transcripts()</a></code> now crops transcripts outside an explicit <code>bbox</code> instead of accumulating them in edge bins. Its tissue mask and default extent are built from all quality-filtered transcripts before <code>genes</code> is applied, avoiding marker-dependent tissue boundaries.</li>
+<li>
+<code><a href="../reference/pcf_matrix.html">pcf_matrix()</a></code> aggregates all gene sets with one sparse matrix product and reuses precomputed gene totals. On a 192 x 192-bin, 600-gene benchmark with 18 overlapping sets it was 1.37x faster, with <code>log_g</code> values matching at a tolerance of 1e-10.</li>
+<li>PCF results now include observed/expected pair counts and lag support. New <code><a href="../reference/plot_pcf.html">plot_pcf()</a></code> plots full or relative distance curves and can suppress annuli with low expected support.</li>
+<li>
+<code><a href="../reference/pcf_cross.html">pcf_cross()</a></code> and <code><a href="../reference/pcf_matrix.html">pcf_matrix()</a></code> exclude the right edge of the last annulus. This prevents spurious missing rows when a grid displacement falls exactly on that edge, as in the Xenium tutorial.</li>
+</ul></div>
 </div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.99.3" id="cohalu-0993">cohalu 0.99.3<a class="anchor" aria-label="anchor" href="#cohalu-0993"></a></h2>
