@@ -209,15 +209,25 @@ Xenium 5K):
 
 ```r
 library(cohalu)
-df <- generate_sim(close_ratio = 1, n_types = 15, max_loc = 800, n_cells = 500,
-                   test_type = "circle", distance_param = 20, seed = 1234)
+df <- generate_sim(close_ratio = 0.9, n_types = 6, max_loc = 450, n_cells = 1500,
+                   test_type = "distribute", distance_param = 10, seed = 1)
+df$label <- sub("cell_type_", "Type ", df$cell_type)
 
-res <- nhood_enrichment(df, cluster_key = "cell_type", neighbors.k = 30,
-                        n_perms = 100, seed = 1234, n_jobs = 1)
-res$log2_oe   # effect size: use this to compare samples
+res <- nhood_enrichment(df, cluster_key = "label", neighbors.k = 6,
+                        n_perms = 199, seed = 1, n_jobs = 1)
+res$log2_oe   # effect size for comparing samples
 res$padj      # within-sample significance, max-T adjusted over all pairs
-plot_nhood_heatmap(res)   # log2 O/E with significance stars
+plot_nhood_heatmap(res)
+plot_nhood_heatmap(res, value = "contact")
 ```
+
+<img src="man/figures/nhood_heatmaps.png" width="100%" alt="Simulated Type 1 and Type 2 cells show enrichment and high contact in both directions." />
+
+In this simulation the Type 1–Type 2 pair has a log2 O/E of 0.74.
+Read the contact plot by row. Of Type 1 cells, 80.1% have a Type 2
+neighbour. In the reverse direction the share is 89.1%. Stars mark
+max-T adjusted p-values. With more than 15 types, use `show_values = TRUE`
+to display numbers alongside the stars.
 
 ### 2. Local co-localization (where do A and B meet?)
 

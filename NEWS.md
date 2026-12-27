@@ -1,3 +1,28 @@
+# cohalu (development version)
+
+## Neighbourhood enrichment and plots
+
+* `nhood_enrichment()` reuses the graph across permutations and computes
+  contact and dominance from sparse neighbour counts. It accepts tibbles
+  and preserves matrix dimensions when only one cell type is present.
+  The default kNN graph now includes self even with coincident centroids.
+* `nhood_enrichment.Seurat()`, `cooccur_local.Seurat()` and
+  `calc_co_occurrence_for_radius()` match labels by centroid cell ID.
+  Results can change when metadata and image order differ. The latter two
+  functions retain `sample_key` for compatibility and use image membership
+  from the centroids.
+* `plot_nhood_heatmap()` shows contact and dominance on a 0–100% scale,
+  chooses text colour for contrast and labels the default max-T adjustment.
+  For more than 15 types the default view shows stars alone. Set
+  `show_values = TRUE` to retain all numeric labels.
+* `compute_co_occurrence_ratio()` now uses vectorised row and column
+  operations. `search_interaction_spot()` uses `igraph::make_graph()`.
+
+## Package documentation
+
+* Fixed truncated percentages and matrix products in the RFF help pages
+  and documented the `min_r` argument to `rff_report()`.
+
 # cohalu 0.99.3
 
 ## Radius neighbourhoods are no longer truncated (behaviour change)

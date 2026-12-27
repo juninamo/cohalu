@@ -91,7 +91,7 @@ test_that("cooccur_ratio_per_sample returns ratio + count per pair", {
   res <- cooccur_ratio_per_sample(
     df, sample_key = "sample_id", group_key = "group",
     cluster_key = "cell_type", patient_key = "patient",
-    radius = 30, k = 10
+    radius = 30
   )
   expect_s3_class(res, "data.frame")
   expect_true(all(c("ratio", "count") %in% colnames(res)))
@@ -129,7 +129,7 @@ test_that("compare_groups with method = 'perm' returns finite p-values", {
   res <- cooccur_ratio_per_sample(
     df, sample_key = "sample_id", group_key = "group",
     cluster_key = "cell_type", patient_key = "patient",
-    radius = 30, k = 10
+    radius = 30
   )
   cmp <- compare_groups(res, value = "ratio", group_key = "group",
                         patient_key = "patient",

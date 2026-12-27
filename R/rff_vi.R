@@ -190,7 +190,7 @@ rff_lengthscale_vi <- function(fit, binned, factors = NULL, ls_grid = 5 * 2^(0:6
 #' @param gene_share Share of the squared loadings carried by the genes used.
 #' @param seed Random seed.
 #' @return A list with `samples` (data frame of `lengthscale`, `amplitude`
-#'   after burn-in), `summary` (posterior median and 95% interval of the
+#'   after burn-in), `summary` (posterior median and 95\% interval of the
 #'   length scale and amplitude, acceptance rates) and `field_mean`
 #'   (posterior mean field at the in-tissue bins).
 #' @export

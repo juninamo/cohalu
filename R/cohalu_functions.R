@@ -257,11 +257,31 @@ permute_clusters <- function(adj, int_clust, n_cls, cluster_data, transformation
   compute_count(adj, int_clust_row = int_clust_perm, int_clust_col = int_clust_perm, n_cls, cluster_data, transformation)
 }
 
+# Centroid order can differ from metadata order both within and across images.
+# Match once by cell ID, retaining factor levels and the exact graph row order.
+.image_data <- function(seurat_obj, cluster_key) {
+  md <- seurat_obj@meta.data
+  if (!cluster_key %in% colnames(md)) stop("Cluster key ", cluster_key, " not found in meta.data")
+  if (!length(seurat_obj@images)) stop("No spatial images found.")
+  lapply(seurat_obj@images, function(image) {
+    centroids <- image$centroids
+    xy <- centroids@coords[, c("x", "y"), drop = FALSE]
+    ids <- Cells(centroids)
+    idx <- match(ids, rownames(md))
+    if (anyNA(idx) || anyDuplicated(ids) || length(ids) != nrow(xy)) {
+      stop("Could not match centroid cell IDs to metadata.")
+    }
+    rownames(xy) <- ids
+    list(xy = xy, cluster = md[[cluster_key]][idx])
+  })
+}
+
 #' Calculate Co-occurrence Matrix for a Given Radius
 #'
 #' @param seurat_obj Seurat object with spatial coordinates.
 #' @param radius Radius to define local neighborhood.
-#' @param sample_key Metadata column specifying sample identity.
+#' @param sample_key Retained for compatibility. Image membership and labels
+#'   are matched using centroid cell IDs.
 #' @param cluster_key Metadata column specifying cluster labels.
 #' @param k Optional cap on the cells returned per cell, counting the cell
 #'   itself. `NULL` (default) uses every cell within `radius`. A number keeps
@@ -293,21 +313,9 @@ calc_co_occurrence_for_radius <- function(seurat_obj, radius, sample_key, cluste
     )
   )
 
-  for (name in names(seurat_obj@images)) {
-    coords <- seurat_obj[[name]]$centroids@coords %>%
-      as.data.frame() %>%
-      dplyr::mutate(cell = Cells(seurat_obj[[name]])) %>%
-      tibble::column_to_rownames(var = "cell") %>%
-      dplyr::mutate(
-        cluster = seurat_obj@meta.data[
-          seurat_obj@meta.data[, sample_key] == name,
-          cluster_key
-        ]
-      )
-
+  for (image in .image_data(seurat_obj, cluster_key)) {
     co_occur_count <- co_occur_count +
-      .radius_count_matrix(as.matrix(coords[, c("x", "y")]), coords$cluster,
-                           all_clusters, radius, k)
+      .radius_count_matrix(image$xy, image$cluster, all_clusters, radius, k)
   }
 
   ratio_mat <- compute_co_occurrence_ratio(co_occur_count)
@@ -329,27 +337,9 @@ calc_co_occurrence_for_radius <- function(seurat_obj, radius, sample_key, cluste
 #'                  dimnames = list(c("A", "B"), c("A", "B")))
 #' compute_co_occurrence_ratio(counts)
 compute_co_occurrence_ratio <- function(co_occur_count) {
-  rn <- rownames(co_occur_count)
-  cn <- colnames(co_occur_count)
-  row_sums <- rowSums(co_occur_count)
-  col_sums <- colSums(co_occur_count)
-  total_sum <- sum(co_occur_count)
-
-  ratio_mat <- matrix(
-    0,
-    nrow = nrow(co_occur_count),
-    ncol = ncol(co_occur_count),
-    dimnames = list(rn, cn)
-  )
-
-  for (i in seq_len(nrow(co_occur_count))) {
-    for (j in seq_len(ncol(co_occur_count))) {
-      p_exp_cond <- co_occur_count[i, j] / row_sums[i]   # p(exp=j | cond=i)
-      p_exp      <- col_sums[j]       / total_sum        # p(exp=j)
-      ratio_mat[i, j] <- p_exp_cond / p_exp
-    }
-  }
-  return(ratio_mat)
+  conditional <- co_occur_count / rowSums(co_occur_count)
+  marginal <- colSums(co_occur_count) / sum(co_occur_count)
+  sweep(conditional, 2L, marginal, "/")
 }
 
 #' Search for Spatial Interaction Spots
@@ -400,7 +390,7 @@ search_interaction_spot <- function(seurat_object, fov, radius, n_min, neighbors
 
   # (3) Creating an igraph object; n keeps cells without neighbours as vertices
   # Assuming an undirected graph (directed=FALSE)
-  g <- igraph::graph(edges = edges_vec, n = nrow(coords), directed = FALSE)
+  g <- igraph::make_graph(edges = edges_vec, n = nrow(coords), directed = FALSE)
 
   # (4) Search for a connected component to obtain a cluster ID
   comp <- igraph::components(g, mode = "weak")
@@ -442,80 +432,111 @@ search_interaction_spot <- function(seurat_object, fov, radius, n_min, neighbors
   n <- nrow(coords)
   k <- min(k, n)
   idx <- RANN::nn2(coords, k = k)$nn.idx
+  # With more than k coincident cells, the zero-distance ties can omit self.
+  tied <- which(idx[, 1L] != seq_len(n))
+  if (length(tied)) {
+    missing_self <- tied[rowSums(idx[tied, , drop = FALSE] == tied) == 0L]
+    idx[missing_self, k] <- missing_self
+  }
   Matrix::sparseMatrix(i = rep(seq_len(n), k), j = as.vector(idx), x = 1, dims = c(n, n),
                        dimnames = list(rownames(coords), rownames(coords)))
 }
 
-# Internal: permutation null shared by nhood_enrichment() and its Seurat
-# method. Returns observed counts, permutation mean ("expected"), z-score and
-# log2(observed / expected).
-# Internal: directional neighbourhood statistics (row = centre cell type i,
-# column = neighbour cell type j; not symmetric), from the unweighted kNN graph
-# without the cell itself:
-#   contact[i, j]   = share of type-i cells with >= 1 type-j neighbour
-#   dominance[i, j] = share of type-i cells whose neighbours are at least half type j
-.directional <- function(adj, int_clust, lv) {
-  Ab <- Matrix::drop0((adj != 0) * 1)
-  Matrix::diag(Ab) <- 0
-  deg <- Matrix::rowSums(Ab)
-  j <- match(int_clust, lv); keep <- !is.na(j)
-  M <- Matrix::sparseMatrix(i = which(keep), j = j[keep], x = 1, dims = c(length(int_clust), length(lv)))
-  nb <- as.matrix(Ab %*% M)                                   # neighbours of each type, per cell
-  n_i <- Matrix::colSums(M)
-  agg <- function(hit) { P <- as.matrix(Matrix::t(M) %*% (hit * 1)) / n_i; P[n_i == 0, ] <- NA_real_; dimnames(P) <- list(lv, lv); P }
-  list(contact = agg(nb >= 1), dominance = agg(nb >= pmax(1, deg / 2)))
+# The topology and the number of cells of each type are fixed across shuffles.
+# Directional statistics always use unweighted links excluding self. For a
+# binary graph we can also recover the pair counts from the same product.
+.nhood_graph <- function(adj, transformation, labels, n_cls) {
+  binary <- all(adj@x == 1)
+  other <- if (binary) adj else Matrix::drop0((adj != 0) * 1)
+  self <- Matrix::diag(other) != 0
+  Matrix::diag(other) <- 0
+  links <- if (!binary) {
+    if (transformation) adj else Matrix::drop0((adj == 1) * 1)
+  }
+  list(other = other, self = self, links = links,
+       half = Matrix::rowSums(other) / 2, sizes = tabulate(labels, n_cls))
 }
 
-# Internal: one label shuffle -> contact counts and directional statistics from the same labels.
-.permute_both <- function(adj, int_clust, n_cls, cluster_data, transformation, lv) {
-  perm <- sample(int_clust)
-  c(list(count = compute_count(adj, int_clust_row = perm, int_clust_col = perm, n_cls, cluster_data, transformation)),
-    .directional(adj, perm, lv))
+# This function is also sent to PSOCK workers, without the package namespace.
+.nhood_stats <- function(labels, graph) {
+  k <- length(graph$sizes)
+  keep <- !is.na(labels)
+  M <- Matrix::sparseMatrix(i = which(keep), j = labels[keep], x = 1,
+                            dims = c(length(labels), k))
+  nb <- graph$other %*% M
+  if (is.null(graph$links)) {
+    count <- as.matrix(Matrix::crossprod(M, nb))
+    diag(count) <- diag(count) + tabulate(labels[graph$self], k)
+  } else {
+    count <- as.matrix(Matrix::t(M) %*% graph$links %*% M)
+  }
+
+  # Each stored entry of nb represents one centre cell touching one type.
+  # Use its compressed column index rather than densifying the cells x types
+  # matrix. Empty neighbourhoods contribute to neither statistic.
+  centre <- nb@i + 1L
+  pair <- labels[centre] + rep.int((seq_len(k) - 1L) * k, diff(nb@p))
+  shares <- function(index) {
+    ans <- matrix(tabulate(index, k * k), k, k) / graph$sizes
+    ans[graph$sizes == 0L, ] <- NA_real_
+    ans
+  }
+  list(count = count, contact = shares(pair),
+       dominance = shares(pair[nb@x >= graph$half[centre]]))
+}
+
+# Standardise the observed tissue together with the shuffles, then use each
+# shuffle's largest absolute z-score for the Westfall-Young max-T adjustment.
+# Rows are hypotheses, columns are permutations. Ties count as exceedances.
+.nhood_test <- function(observed, shuffled) {
+  all_values <- cbind(observed, shuffled)
+  centre <- rowMeans(all_values)
+  spread <- sqrt(rowSums((all_values - centre)^2) / ncol(shuffled))
+  z <- abs(observed - centre) / spread
+  null <- abs(shuffled - centre) / spread
+  z[!is.finite(z)] <- NA_real_
+  null[!is.finite(null)] <- 0
+  maxima <- sort(apply(null, 2L, max))
+  below <- findInterval(z, maxima, left.open = TRUE)
+  list(pvalue = 2 * stats::pnorm(-z),
+       padj = (1 + length(maxima) - below) / (1 + length(maxima)))
 }
 
 .nhood_permutation_core <- function(adj, cluster_data, transformation, n_perms, seed, n_jobs) {
+  if (length(n_perms) != 1L || !is.numeric(n_perms) || !is.finite(n_perms) ||
+      n_perms < 1 || n_perms != floor(n_perms)) {
+    stop("`n_perms` must be a positive integer.")
+  }
   # Keep pre-set factor levels (e.g. harmonized across samples) so that absent
   # cell types yield NA rather than silently dropping rows / columns.
   if (!is.factor(cluster_data)) cluster_data <- factor(cluster_data)
-  int_clust <- paste0("Cluster", cluster_data)
-  n_cls <- length(levels(cluster_data))
-
-  count <- compute_count(adj, int_clust_row = int_clust, int_clust_col = int_clust,
-                         n_cls, cluster_data, transformation)
+  if (!nlevels(cluster_data)) stop("No cell types available.")
   lv <- paste0("Cluster", levels(cluster_data))
-  dir_obs <- .directional(adj, int_clust, lv)
+  labels <- as.integer(cluster_data)
+  graph <- .nhood_graph(adj, transformation, labels, length(lv))
+  dir_obs <- .nhood_stats(labels, graph)
+  count <- dir_obs$count
+  dimnames(count) <- list(lv, lv)
 
   .local_seed(seed)
+  # Only serialize the fixed graph, labels and statistic function. The same
+  # shuffled labels apply to both ends of every edge and all three statistics.
+  stat <- .nhood_stats
+  environment(stat) <- baseenv()
+  worker <- function(x) stat(labels[sample.int(length(labels))], graph)
+  environment(worker) <- list2env(list(stat = stat, labels = labels, graph = graph),
+                                 parent = baseenv())
   run_seq <- function() {
     .seed_rng(seed)
-    lapply(seq_len(n_perms), function(x) .permute_both(adj, int_clust, n_cls, cluster_data, transformation, lv))
+    lapply(seq_len(n_perms), worker)
   }
   perms <- if (n_jobs <= 1L) {
     run_seq()
   } else {
     cl <- parallel::makeCluster(n_jobs)
     on.exit(parallel::stopCluster(cl), add = TRUE)
-    # Seed the worker RNG streams so results are reproducible for a given seed.
     parallel::clusterSetRNGStream(cl, iseed = seed)
-    # The workers need the Matrix methods for the sparse adjacency (==, !=,
-    # %*%); without them every worker fails and the run falls back to
-    # sequential, silently losing the speed-up.
     parallel::clusterEvalQ(cl, suppressPackageStartupMessages(requireNamespace("Matrix", quietly = TRUE)))
-    # Ship self-contained copies of the workers' functions so that the
-    # workers do not need cohalu itself to be installed.
-    fn_env <- new.env(parent = baseenv())
-    fn_env$compute_count <- compute_count
-    fn_env$.directional <- .directional
-    fn_env$.permute_both <- .permute_both
-    environment(fn_env$compute_count) <- fn_env
-    environment(fn_env$.directional) <- fn_env
-    environment(fn_env$.permute_both) <- fn_env
-    worker <- function(x) fn_env$.permute_both(adj, int_clust, n_cls, cluster_data, transformation, lv)
-    environment(worker) <- list2env(
-      list(fn_env = fn_env, adj = adj, int_clust = int_clust, n_cls = n_cls,
-           cluster_data = cluster_data, transformation = transformation, lv = lv),
-      parent = baseenv()
-    )
     out <- NULL
     for (attempt in seq_len(3L)) {
       out <- tryCatch(
@@ -534,8 +555,10 @@ search_interaction_spot <- function(seurat_object, fov, radius, n_min, neighbors
 
   dir_perm <- lapply(c(contact = "contact", dominance = "dominance"), function(nm) lapply(perms, `[[`, nm))
   perms <- lapply(perms, `[[`, "count")
-  arr <- simplify2array(perms)
-  perm_mean <- apply(arr, c(1, 2), mean)
+  # Explicit dimensions retain both axes when there is just one cell type.
+  stack <- function(parts) array(unlist(parts, use.names = FALSE), c(dim(count), n_perms))
+  arr <- stack(perms)
+  perm_mean <- rowMeans(arr, dims = 2L)
   perm_sd <- apply(arr, c(1, 2), sd)
   zscore <- (count - perm_mean) / perm_sd
   zscore[!is.finite(zscore)] <- NA_real_
@@ -551,7 +574,7 @@ search_interaction_spot <- function(seurat_object, fov, radius, n_min, neighbors
   # cell types get log2 O/E slightly below 0 even without any interaction.
   # Subtracting the mean of the same statistic over the label shuffles
   # centres it at exactly 0 under the null for any number of cells.
-  null_bias <- apply(simplify2array(lapply(perms, lr)), c(1, 2), mean)
+  null_bias <- rowMeans(stack(lapply(perms, lr)), dims = 2L)
   log2_oe <- log2_oe_raw - null_bias
   log2_oe[perm_mean == 0 & count == 0] <- NA_real_
   log2_oe_raw[perm_mean == 0 & count == 0] <- NA_real_
@@ -571,44 +594,34 @@ search_interaction_spot <- function(seurat_object, fov, radius, n_min, neighbors
   S <- sym(count)[ut]
   SA <- vapply(perms, function(m) sym(m)[ut], numeric(sum(ut)))
   if (is.null(dim(SA))) SA <- matrix(SA, nrow = 1)
-  ALL <- cbind(S, SA)
-  mu <- rowMeans(ALL)
-  sdv <- sqrt(rowSums((ALL - mu)^2) / (ncol(ALL) - 1))
-  z_obs <- abs(S - mu) / sdv
-  z_perm <- abs(SA - mu) / sdv
-  z_obs[!is.finite(z_obs)] <- NA_real_
-  z_perm[!is.finite(z_perm)] <- 0
-  max_perm <- apply(z_perm, 2, max)
-  p_maxt <- vapply(z_obs, function(q) if (is.na(q)) NA_real_ else (1 + sum(max_perm >= q)) / (length(max_perm) + 1), 0)
+  test <- .nhood_test(S, SA)
   to_mat <- function(v) {
     m <- matrix(NA_real_, nrow(count), ncol(count))
     m[ut] <- v
     m[lower.tri(m)] <- t(m)[lower.tri(m)]
     m
   }
-  p_norm <- 2 * stats::pnorm(-z_obs)
-  pvalue <- to_mat(p_norm)
-  padj <- to_mat(p_maxt)
-  padj_bh <- to_mat(stats::p.adjust(p_norm, method = "BH"))
+  pvalue <- to_mat(test$pvalue)
+  padj <- to_mat(test$padj)
+  padj_bh <- to_mat(stats::p.adjust(test$pvalue, method = "BH"))
   dimnames(log2_oe) <- dimnames(log2_oe_raw) <- dimnames(pvalue) <- dimnames(padj) <- dimnames(padj_bh) <- dimnames(count)
 
   # Directional statistics (row = centre cell type, column = neighbour type),
   # compared with the same label shuffles; log2 O/E centred like log2_oe; one
   # test per ordered pair, max-T over all K x K ordered pairs.
   dir_stats <- function(obs, parts, name) {
-    PA <- simplify2array(parts); ex <- apply(PA, c(1, 2), mean); ppc <- 0.01
+    PA <- stack(parts)
+    ex <- rowMeans(PA, dims = 2L)
+    ppc <- 0.01
     plr <- function(x) log2((x + ppc) / (ex + ppc))
-    lo <- plr(obs) - apply(simplify2array(lapply(parts, plr)), c(1, 2), mean)
+    lo <- plr(obs) - rowMeans(stack(lapply(parts, plr)), dims = 2L)
     lo[obs == 0 & ex == 0] <- NA_real_                  # not attainable, observed or by chance
-    PS <- as.vector(obs); PP <- matrix(PA, ncol = dim(PA)[3])
-    ALLd <- cbind(PS, PP); m_ <- rowMeans(ALLd); s_ <- sqrt(rowSums((ALLd - m_)^2) / (ncol(ALLd) - 1))
-    zo <- abs(PS - m_) / s_; zp <- abs(PP - m_) / s_; zo[!is.finite(zo)] <- NA_real_; zp[!is.finite(zp)] <- 0
-    mx <- apply(zp, 2, max)
-    pa <- vapply(zo, function(q) if (is.na(q)) NA_real_ else (1 + sum(mx >= q)) / (length(mx) + 1), 0)
-    shape <- function(v) { m <- matrix(v, nrow(count), ncol(count)); dimnames(m) <- dimnames(count); m }
+    test <- .nhood_test(as.vector(obs), matrix(PA, ncol = n_perms))
+    shape <- function(v) matrix(v, nrow(count), ncol(count), dimnames = dimnames(count))
     dimnames(obs) <- dimnames(ex) <- dimnames(lo) <- dimnames(count)
-    out <- list(obs, ex, lo, shape(2 * stats::pnorm(-zo)), shape(pa))
-    names(out) <- paste0(name, c("", "_expected", "_log2_oe", "_pvalue", "_padj")); out
+    out <- list(obs, ex, lo, shape(test$pvalue), shape(test$padj))
+    names(out) <- paste0(name, c("", "_expected", "_log2_oe", "_pvalue", "_padj"))
+    out
   }
   dir_out <- c(dir_stats(dir_obs$contact, dir_perm$contact, "contact"), dir_stats(dir_obs$dominance, dir_perm$dominance, "dominance"))
 
@@ -618,9 +631,15 @@ search_interaction_spot <- function(seurat_object, fov, radius, n_min, neighbors
 
 #' Neighborhood Enrichment (Seurat Method)
 #'
+#' Each image has a separate neighbour graph. Cell labels are matched to
+#' centroids by cell ID. Counts are pooled and labels are shuffled across
+#' all included cells. Use nhood_enrichment_per_sample() to analyse images
+#' separately.
+#'
 #' @param seurat_obj A Seurat object with spatial coordinates.
 #' @param cluster_key Metadata column for cluster IDs.
-#' @param neighbors.k Number of neighbors to construct graph.
+#' @param neighbors.k Number of neighbors per cell, including the cell itself
+#'   for the default kNN graph, even when multiple centroids coincide.
 #' @param connectivity_key Which graph to use: "nn" or "snn".
 #' @param transformation If `TRUE`, each link from cell u is weighted
 #'   1 / (1 + d_u), with d_u the number of cells that chose u as a neighbour
@@ -629,7 +648,7 @@ search_interaction_spot <- function(seurat_object, fov, radius, n_min, neighbors
 #'   sends k links at any density, so the weighting is not a density
 #'   correction (density is handled by the label shuffles); in simulations it
 #'   kept the calibration but lowered power.
-#' @param n_perms Number of permutations for significance testing.
+#' @param n_perms Positive integer number of label permutations.
 #' @param seed Random seed for reproducibility.
 #' @param n_jobs Number of cores to use in parallel.
 #'
@@ -648,26 +667,11 @@ search_interaction_spot <- function(seurat_object, fov, radius, n_min, neighbors
 #' res <- SeuratObject::Misc(seu, slot = "cell_type_nhood_enrichment")
 #' round(res$zscore, 1)
 nhood_enrichment.Seurat <- function(seurat_obj, cluster_key, neighbors.k = 30, connectivity_key = "nn", transformation = FALSE, n_perms = 100, seed = 1938493, n_jobs = 4) {
-  if (!cluster_key %in% colnames(seurat_obj@meta.data)) {
-    stop("Cluster key ", cluster_key, " not found in meta.data")
-  }
-  cluster_data <- seurat_obj@meta.data[[cluster_key]]
-
-  all_nn <- list()
-  cell_id <- vector()
-  for (name in names(seurat_obj@images)) {
-    coords <- seurat_obj[[name]]$centroids@coords %>%
-      as.data.frame() %>%
-      dplyr::mutate(cell = Cells(seurat_obj[[name]]))
-    cells <- coords$cell
-    rownames(coords) <- cells
-    coords <- as.matrix(coords[, c("x", "y")])
-    all_nn[[name]] <- .knn_graph(coords, neighbors.k, connectivity_key)
-    cell_id <- c(cell_id, cells)
-  }
-
-  adj <- bdiag(all_nn)
-  rownames(adj) <- colnames(adj) <- cell_id
+  images <- .image_data(seurat_obj, cluster_key)
+  adj <- bdiag(lapply(images, function(image) {
+    .knn_graph(image$xy, neighbors.k, connectivity_key)
+  }))
+  cluster_data <- do.call(c, unname(lapply(images, `[[`, "cluster")))
 
   # --- normalize ---
   if (transformation) {
@@ -715,7 +719,8 @@ nhood_enrichment.Seurat <- function(seurat_obj, cluster_key, neighbors.k = 30, c
 #' @param cluster_y Second cluster of interest.
 #' @param connectivity_key Graph type to use.
 #' @param cluster_key Metadata column with cluster info.
-#' @param sample_key Metadata column with sample ID.
+#' @param sample_key Retained for compatibility. Image membership and labels
+#'   are matched using centroid cell IDs.
 #' @param neighbors.k Number of neighbors of the diffusion graph. It no longer
 #'   limits the radius search; see `radius_k`.
 #' @param radius Radius for proximity-based interaction.
@@ -740,58 +745,14 @@ nhood_enrichment.Seurat <- function(seurat_obj, cluster_key, neighbors.k = 30, c
 #'                            neighbors.k = 10, radius = 20, maxnsteps = 1)
 #' summary(sc[[1]])
 cooccur_local.Seurat <- function(seurat_obj, cluster_x, cluster_y, connectivity_key = "nn", cluster_key = "seurat_clusters", sample_key = "sample_id", neighbors.k = 20, radius = 30, maxnsteps = 15, radius_k = NULL) {
-  all_nn <- list()
-  cell_id <- vector()
-
-  for (name in names(seurat_obj@images)) {
-    coords <- seurat_obj[[name]]$centroids@coords %>%
-      as.data.frame() %>%
-      dplyr::mutate(cell = Cells(seurat_obj[[name]]))
-    cells <- coords$cell
-    rownames(coords) <- cells
-    coords <- as.matrix(coords[, c("x", "y")])
-
-    all_nn[[name]] <- .knn_graph(coords, neighbors.k, connectivity_key)
-    cell_id <- c(cell_id, cells)
-  }
-
-
-  adj <- bdiag(all_nn)
-  rownames(adj) <- colnames(adj) <- cell_id
-
-  local_score <- vector()
-
-  for (name in names(seurat_obj@images)) {
-    if(sample_key=="fov"){
-      coords <- seurat_obj[[name]]$centroids@coords %>%
-        as.data.frame() %>%
-        dplyr::mutate(cell = Cells(seurat_obj[[name]])) %>%
-        tibble::column_to_rownames(var = "cell") %>%
-        dplyr::mutate(
-          cluster = seurat_obj@meta.data[, cluster_key]
-        )
-
-    } else {
-      coords <- seurat_obj[[name]]$centroids@coords %>%
-        as.data.frame() %>%
-        dplyr::mutate(cell = Cells(seurat_obj[[name]])) %>%
-        tibble::column_to_rownames(var = "cell") %>%
-        dplyr::mutate(
-          cluster = seurat_obj@meta.data[
-            seurat_obj@meta.data[, sample_key] == name,
-            cluster_key
-          ]
-        )
-
-    }
-
-    local_score_ <- .radius_presence(as.matrix(coords[, c("x", "y")]), coords$cluster,
-                                     cluster_x, cluster_y, radius, radius_k)
-    names(local_score_) <- rownames(coords)
-    local_score <- c(local_score, local_score_)
-  }
-
-
+  images <- .image_data(seurat_obj, cluster_key)
+  adj <- bdiag(lapply(images, function(image) {
+    .knn_graph(image$xy, neighbors.k, connectivity_key)
+  }))
+  local_score <- unlist(lapply(unname(images), function(image) {
+    score <- .radius_presence(image$xy, image$cluster, cluster_x, cluster_y, radius, radius_k)
+    setNames(score, rownames(image$xy))
+  }))
 
   s <- .diffuse_scores(adj, local_score, maxnsteps, verbose = TRUE)
 
@@ -862,7 +823,8 @@ cooccur_local <- function(df, cluster_x, cluster_y, connectivity_key = "nn", nei
 #'
 #' @param df Data.frame with spatial and cluster metadata.
 #' @param cluster_key Column with cluster labels.
-#' @param neighbors.k Number of neighbors to use.
+#' @param neighbors.k Number of neighbors per cell, including the cell itself
+#'   for the default kNN graph, even when multiple centroids coincide.
 #' @param connectivity_key Type of graph: "nn" or "snn".
 #' @param transformation If `TRUE`, each link from cell u is weighted
 #'   1 / (1 + d_u), with d_u the number of cells that chose u as a neighbour
@@ -871,7 +833,7 @@ cooccur_local <- function(df, cluster_x, cluster_y, connectivity_key = "nn", nei
 #'   sends k links at any density, so the weighting is not a density
 #'   correction (density is handled by the label shuffles); in simulations it
 #'   kept the calibration but lowered power.
-#' @param n_perms Number of permutations.
+#' @param n_perms Positive integer number of label permutations.
 #' @param seed Random seed.
 #' @param n_jobs Number of parallel jobs. `1` runs sequentially.
 #'
@@ -919,19 +881,13 @@ cooccur_local <- function(df, cluster_x, cluster_y, connectivity_key = "nn", nei
 #' round(res$zscore, 1)
 #' round(res$log2_oe, 2)
 nhood_enrichment <- function(df, cluster_key, neighbors.k = 30, connectivity_key = "nn", transformation = FALSE, n_perms = 100, seed = 1938493, n_jobs = 4) {
-  #if(inherits(df, "Seurat")){
-  #  return(nhood_enrichment.Seurat(df, cluster_key, neighbors.k, connectivity_key, transformation, n_perms, seed, n_jobs))
-  #}
-  cluster_data <- df[,cluster_key]
-
-  coords <- df %>%
-    dplyr::mutate(cell = rownames(.))
-  cell_id <- coords$cell
-  rownames(coords) <- coords$cell
-  coords <- as.matrix(coords[, c("x", "y")])
-
+  if (!all(c("x", "y", cluster_key) %in% colnames(df))) {
+    stop("`df` needs columns x, y and ", cluster_key)
+  }
+  cluster_data <- df[[cluster_key]]
+  coords <- cbind(x = df[["x"]], y = df[["y"]])
+  rownames(coords) <- rownames(df)
   adj <- .knn_graph(coords, neighbors.k, connectivity_key)
-  rownames(adj) <- colnames(adj) <- cell_id
 
   # --- normalize ---
   if (transformation) {

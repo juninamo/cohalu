@@ -48,7 +48,7 @@ component against the largest variance share of the null.}
 noise around a smooth mean), as described above. It assumes that
 residual variation not shared by genes is spatially independent; when
 genes have their own spatially autocorrelated residual structure (usual
-in real tissue) it calls components in almost every tissue (100% of
+in real tissue) it calls components in almost every tissue (100\% of
 simulated tissues with gene-specific residual fields) - significance
 then means only "structure the offset misses".
 `"shift"`: gene-shift surrogates that keep each gene's own spatial
@@ -64,7 +64,7 @@ maxima. Significance then means a program shared by several genes. In
 simulations (300 x 300 um, 30 genes) it called 0/40 tissues without any
 residual structure, 1/40, 1/40 and 4/40 with independent gene-specific
 residual fields of length scale 10, 20 and 40 um, 0/20 with extra
-cellularity, and 80% (amplitude 0.5) to 100% (amplitude >= 1) of
+cellularity, and 80\% (amplitude 0.5) to 100\% (amplitude >= 1) of
 tissues with a 2-8-gene program. Gene-specific fields at scales larger
 than the program mask it (amplitude 1 program with 20 um fields of sd
 0.25: 4/30 called); use `highpass` then. A covariate missing from the
@@ -92,7 +92,7 @@ next to the other half excluded), both ways and averaged. The same
 statistic is computed for gene-shift surrogates: `p` compares the
 held-out share with them, `excess` = held-out share / surrogate mean - 1
 is the effect size (0 = no more shared structure than gene-shifted
-data), with a 95% block-bootstrap interval (`excess_lower`,
+data), with a 95\% block-bootstrap interval (`excess_lower`,
 `excess_upper`; `n_boot_ci` replicates), and `call` combines `p`, the
 effect-size threshold and, if given, the control comparison.
 Cross-fitting removes the selection bias of in-sample shares, but on
@@ -121,7 +121,7 @@ only if `excess_lower` exceeds it (implies `crossfit = TRUE`).}
 
 \item{robust}{Only for `null = "shift"` without cross-fitting (the
 cross-fitted test always uses it): floor the Poisson variance of the
-Pearson residuals at 5% of each gene's mean per bin (owner-type offsets
+Pearson residuals at 5\% of each gene's mean per bin (owner-type offsets
 give near-zero means for genes of absent cell types, so single
 spill-over transcripts would dominate) and take surrogate sources that
 fall outside the tissue from further independent rigid transformations
@@ -136,8 +136,8 @@ is the target's k-th component stronger than the controls' k-th
 components?). On 24 non-TLS tiles of a real RA Xenium section both
 called 0-1/24 tiles (leave-one-out) versus 15/24 for the cross-fitted
 test alone; for 6-gene programs planted into the tiles (log-amplitude
-0.75 / 1) the direction-wise comparison found the program in 33% / 58%
-of tiles, the rank-wise one in 4% / 38%.}
+0.75 / 1) the direction-wise comparison found the program in 33\% / 58\%
+of tiles, the rank-wise one in 4\% / 38\%.}
 }
 \value{
 A data frame with one row per component: `component`, `share`
@@ -184,8 +184,8 @@ tissues whose only extra structure was cellularity shared by all genes
  The simulation calibration above does
   not carry over to real tissue: there the gene-shift null is valid
   (gene-shifted data were called in 0/46 windows), but real tissue always
-  carries shared residual structure, and the plain test called 95% of TLS
-  windows and 42% of negative-control tiles. On real data use `crossfit =
+  carries shared residual structure, and the plain test called 95\% of TLS
+  windows and 42\% of negative-control tiles. On real data use `crossfit =
   TRUE` and `control` from [rff_control_reference()], built from at least 19
   negative-control regions of the same data type: 0-1 of 24 control tiles
   were then called on four data types, at a power cost for weak programs

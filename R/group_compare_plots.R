@@ -316,13 +316,21 @@ plot_volcano_groups <- function(compare_df,
   p
 }
 
+# Choose black or white text using the relative luminance of the actual fill.
+.tile_ink <- function(fill) {
+  rgb <- grDevices::col2rgb(fill) / 255
+  linear <- ifelse(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055)^2.4)
+  luminance <- colSums(linear * c(0.2126, 0.7152, 0.0722))
+  ifelse(luminance < 0.179, "white", "black")
+}
+
 #' Heatmap of a single-sample neighbourhood enrichment with significance
 #'
-#' Plot the `log2_oe` matrix returned by [nhood_enrichment()] and mark the
-#' cell-type pairs that pass the within-sample test after
-#' Benjamini-Hochberg correction over all K (K + 1) / 2 unordered pairs
-#' (`padj`). The matrix is symmetrised (mean of i -> j and j -> i), so by
-#' default only one triangle is drawn.
+#' Plot results from [nhood_enrichment()]. By default stars indicate
+#' Westfall-Young max-T adjusted p-values over unordered pairs or, for
+#' directional statistics, ordered pairs. Pair-level values are averaged
+#' over both directions and shown once. Contact and dominance proportions
+#' are displayed as percentages.
 #'
 #' @param res Output of [nhood_enrichment()] (or the list stored by
 #'   [nhood_enrichment.Seurat()] in `misc`).
@@ -335,12 +343,14 @@ plot_volcano_groups <- function(compare_df,
 #'   pair-level values and `"contact_padj"` / `"dominance_padj"` for
 #'   directional ones;
 #'   `NULL` for no markers.
-#' @param breaks Increasing thresholds for `*`, `**`, `***` (one to three
-#'   values). Levels below the smallest attainable adjusted p-value
-#'   (1 / (n_perms + 1) for max-T) are dropped from the legend.
-#' @param limits Fill limits; values outside are squished. Defaults to a
-#'   symmetric range around 0.
-#' @param show_values Print the value in each tile.
+#' @param breaks One to three p-value thresholds for `*`, `**`, `***`,
+#'   sorted from largest to smallest. The caption shows thresholds through
+#'   the strongest marker displayed.
+#' @param limits Fill limits on the original scale. Values outside are
+#'   clipped for colour only. Defaults to 0 to 1 for proportions and a
+#'   symmetric range around 0 for log ratios.
+#' @param show_values Print numbers in each tile. By default (`NULL`),
+#'   only stars are shown for more than 15 cell types.
 #' @param triangle `"auto"` (default): pair-level values, which are symmetric,
 #'   are shown once (lower triangle with the diagonal); directional values are
 #'   shown in full. `"lower"` or `"full"` force one layout (`"lower"` is
@@ -364,7 +374,7 @@ plot_nhood_heatmap <- function(res,
                                significance = NULL,
                                breaks = c(0.05, 0.01, 0.001),
                                limits = NULL,
-                               show_values = TRUE,
+                               show_values = NULL,
                                triangle = c("auto", "lower", "full")) {
   .require_ggplot2()
   value <- match.arg(value)
@@ -377,31 +387,72 @@ plot_nhood_heatmap <- function(res,
   lab <- sub("^Cluster", "", rownames(M))
   n <- length(lab)
   g <- data.frame(i = rep(seq_len(n), n), j = rep(seq_len(n), each = n), v = as.vector(M))
-  g$star <- ""
-  if (!is.null(significance)) {
-    P <- res[[significance]]
-    if (is.null(P)) stop("`res` has no '", significance, "' matrix.")
-    p <- as.vector(P)
-    breaks <- sort(breaks, decreasing = TRUE)
-    if (grepl("padj$", significance)) breaks <- breaks[breaks > min(p, na.rm = TRUE) | seq_along(breaks) == 1]
-    g$star <- vapply(p, function(v) if (is.na(v)) "" else strrep("*", sum(v < breaks)), "")
-  }
-  if (triangle %in% c("auto", "lower") && !directional) g <- g[g$i >= g$j, ]
+  if (triangle != "full" && !directional) g <- g[g$i >= g$j, ]
   g$x <- factor(lab[g$j], levels = lab)
   g$y <- factor(lab[g$i], levels = rev(lab))
-  if (is.null(limits)) limits <- c(-1, 1) * max(abs(g$v), na.rm = TRUE)
-  g$txt <- if (show_values) ifelse(is.na(g$v), "n/a", sprintf("%.2f%s", g$v, ifelse(g$star == "", "", paste0("\n", g$star)))) else g$star
-  sig_lab <- if (is.null(significance)) NULL else
-    paste0(significance, ": ", paste(sprintf("%s < %s", vapply(seq_along(breaks), function(i) strrep("*", i), ""), breaks), collapse = ", "))
+  g$star <- ""
+  sig_lab <- NULL
+  if (!is.null(significance)) {
+    P <- res[[significance]]
+    if (!is.matrix(P) || !identical(dim(P), dim(M))) {
+      stop("`res` needs a matching '", significance, "' matrix.")
+    }
+    if (!is.numeric(breaks) || !length(breaks) || length(breaks) > 3L ||
+        any(!is.finite(breaks) | breaks <= 0 | breaks > 1) || anyDuplicated(breaks)) {
+      stop("`breaks` must contain one to three distinct thresholds in (0, 1].")
+    }
+    p <- P[cbind(g$i, g$j)]
+    breaks <- sort(breaks, decreasing = TRUE)
+    valid <- is.finite(p) & is.finite(g$v)
+    if (any(valid)) {
+      stars <- vapply(p[valid], function(v) sum(v < breaks), 0L)
+      g$star[valid] <- strrep("*", stars)
+      label <- switch(significance, padj = , contact_padj = , dominance_padj = "max-T adjusted p",
+                      padj_bh = "BH adjusted p", significance)
+      shown <- seq_len(max(1L, stars))
+      sig_lab <- paste(label, paste(strrep("*", shown), "<", breaks[shown], collapse = "    "),
+                       sep = "    ")
+    }
+  }
+
+  proportion <- value %in% c("contact", "dominance")
+  if (is.null(limits)) {
+    extent <- max(c(0, abs(g$v[is.finite(g$v)])))
+    if (extent == 0) extent <- 1
+    limits <- if (proportion) c(0, 1) else c(-extent, extent)
+  }
+  if (!is.numeric(limits) || length(limits) != 2L || any(!is.finite(limits)) ||
+      limits[1] >= limits[2]) stop("`limits` must be two increasing finite numbers.")
   g$fill <- pmin(pmax(g$v, limits[1]), limits[2])
+  if (is.null(show_values)) show_values <- n <= 15L
+  g$txt <- g$star
+  if (show_values) {
+    number <- if (proportion) sprintf("%.1f%%", g$v * 100) else sprintf("%.2f", g$v)
+    number[number == "-0.00"] <- "0.00"
+    marker <- ifelse(g$star == "", "", paste0("\n", g$star))
+    g$txt <- ifelse(is.na(g$v), "n/a", paste0(number, marker))
+  }
+
+  title <- switch(value, log2_oe = "log2 O/E", log2_oe_raw = "Raw log2 O/E",
+                  contact_log2_oe = "Contact\nlog2 O/E", dominance_log2_oe = "Dominance\nlog2 O/E",
+                  contact = "Contact", dominance = "Dominance")
+  fill_scale <- if (proportion) {
+    ggplot2::scale_fill_gradient(low = "#F1F7FC", high = "#08466E", limits = limits,
+                                 labels = function(x) paste0(100 * x, "%"),
+                                 name = title, na.value = "grey85")
+  } else {
+    ggplot2::scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B",
+                                  midpoint = 0, limits = limits, name = title, na.value = "grey85")
+  }
   ggplot2::ggplot(g, ggplot2::aes(x = .data$x, y = .data$y, fill = .data$fill)) +
     ggplot2::geom_tile(color = "white", linewidth = 0.4) +
-    ggplot2::geom_text(ggplot2::aes(label = .data$txt), size = 3, lineheight = 0.8) +
-    ggplot2::scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0,
-                                  limits = limits, name = value, na.value = "grey90") +
+    ggplot2::geom_text(ggplot2::aes(label = .data$txt,
+                                    colour = ggplot2::after_scale(.tile_ink(.data$fill))),
+                       size = 3, lineheight = 0.85) +
+    fill_scale +
     ggplot2::coord_equal() +
-    ggplot2::labs(x = if (directional) "neighbour cell type" else NULL,
-                  y = if (directional) "centre cell type" else NULL, caption = sig_lab) +
+    ggplot2::labs(x = if (directional) "Neighbour cell type" else NULL,
+                  y = if (directional) "Centre cell type" else NULL, caption = sig_lab) +
     ggplot2::theme_minimal() +
     ggplot2::theme(panel.grid = ggplot2::element_blank(),
                    axis.text.x = ggplot2::element_text(angle = 45, hjust = 1))

@@ -40,7 +40,8 @@ images within a patient (requires `patient_key`).}
 as common dimnames across samples. Defaults to the union across all
 samples.}
 
-\item{neighbors.k}{Number of neighbors to use.}
+\item{neighbors.k}{Number of neighbors per cell, including the cell itself
+for the default kNN graph, even when multiple centroids coincide.}
 
 \item{connectivity_key}{Type of graph: "nn" or "snn".}
 
@@ -52,7 +53,7 @@ sends k links at any density, so the weighting is not a density
 correction (density is handled by the label shuffles); in simulations it
 kept the calibration but lowered power.}
 
-\item{n_perms}{Number of permutations.}
+\item{n_perms}{Positive integer number of label permutations.}
 
 \item{seed}{Random seed.}
 

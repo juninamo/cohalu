@@ -20,7 +20,8 @@ nhood_enrichment.Seurat(
 
 \item{cluster_key}{Metadata column for cluster IDs.}
 
-\item{neighbors.k}{Number of neighbors to construct graph.}
+\item{neighbors.k}{Number of neighbors per cell, including the cell itself
+for the default kNN graph, even when multiple centroids coincide.}
 
 \item{connectivity_key}{Which graph to use: "nn" or "snn".}
 
@@ -32,7 +33,7 @@ sends k links at any density, so the weighting is not a density
 correction (density is handled by the label shuffles); in simulations it
 kept the calibration but lowered power.}
 
-\item{n_perms}{Number of permutations for significance testing.}
+\item{n_perms}{Positive integer number of label permutations.}
 
 \item{seed}{Random seed for reproducibility.}
 
@@ -44,7 +45,10 @@ Updated Seurat object; `misc[[paste0(cluster_key, "_nhood_enrichment")]]`
   `log2_oe_raw`, `pvalue`, `padj` and `padj_bh` (see [nhood_enrichment()]).
 }
 \description{
-Neighborhood Enrichment (Seurat Method)
+Each image has a separate neighbour graph. Cell labels are matched to
+centroids by cell ID. Counts are pooled and labels are shuffled across
+all included cells. Use nhood_enrichment_per_sample() to analyse images
+separately.
 }
 \examples{
 df <- generate_sim(close_ratio = 0.8, n_types = 4, n_cells = 300,

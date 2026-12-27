@@ -79,6 +79,10 @@ all cells).}
 
 \item{alpha}{Significance level used for flags and findings.}
 
+\item{min_r}{Minimum absolute correlation for matching a detection axis
+to a program map. Defaults to the fitted setting for an rff_programs
+object and 0.5 otherwise.}
+
 \item{export}{Write the machine-readable outputs to `out_dir`.}
 
 \item{out_dir}{Directory for the outputs (default: `<file without

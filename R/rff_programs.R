@@ -94,7 +94,7 @@
 #' @param ls_grid,profile With `lengthscale = "profile"`: length scales to
 #'   profile and settings for [rff_lengthscale_profile()] (see
 #'   [fit_spatial_rff()]); the programs table then reports each program
-#'   map's profiled length scale with its 95% interval.
+#'   map's profiled length scale with its 95\% interval.
 #' @param ... Passed to [rff_report()] when `report` is given.
 #'
 #' @return An object of class `rff_programs`: a list with `programs` (data
@@ -106,7 +106,7 @@
 #'   `detection_axis` (PC of the program test), `program_map` (factor of the
 #'   fit), `r` (|r| between the two), `best_map` / `best_r` (best map of an
 #'   axis even if not matched), `lengthscale`, `program_strength`,
-#'   `uniform_share`, `variance_share`, `n_genes` (genes with |loading| >= 25%
+#'   `uniform_share`, `variance_share`, `n_genes` (genes with |loading| >= 25\%
 #'   of the largest), `top_up`, `top_down`, `key` (unique row name) and
 #'   `map_label` / `axis_label` (M* / D* names of the report),
 #'   `lengthscale_lower` / `lengthscale_upper` / `heldout_dev_explained`

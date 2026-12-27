@@ -28,7 +28,8 @@ cooccur_local.Seurat(
 
 \item{cluster_key}{Metadata column with cluster info.}
 
-\item{sample_key}{Metadata column with sample ID.}
+\item{sample_key}{Retained for compatibility. Image membership and labels
+are matched using centroid cell IDs.}
 
 \item{neighbors.k}{Number of neighbors of the diffusion graph. It no longer
 limits the radius search; see `radius_k`.}

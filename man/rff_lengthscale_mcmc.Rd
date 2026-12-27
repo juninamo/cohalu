@@ -31,7 +31,7 @@ rff_lengthscale_mcmc(
 }
 \value{
 A list with `samples` (data frame of `lengthscale`, `amplitude`
-  after burn-in), `summary` (posterior median and 95% interval of the
+  after burn-in), `summary` (posterior median and 95\% interval of the
   length scale and amplitude, acceptance rates) and `field_mean`
   (posterior mean field at the in-tissue bins).
 }

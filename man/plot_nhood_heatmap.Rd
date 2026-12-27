@@ -11,7 +11,7 @@ plot_nhood_heatmap(
   significance = NULL,
   breaks = c(0.05, 0.01, 0.001),
   limits = NULL,
-  show_values = TRUE,
+  show_values = NULL,
   triangle = c("auto", "lower", "full")
 )
 }
@@ -30,14 +30,16 @@ pair-level values and `"contact_padj"` / `"dominance_padj"` for
 directional ones;
 `NULL` for no markers.}
 
-\item{breaks}{Increasing thresholds for `*`, `**`, `***` (one to three
-values). Levels below the smallest attainable adjusted p-value
-(1 / (n_perms + 1) for max-T) are dropped from the legend.}
+\item{breaks}{One to three p-value thresholds for `*`, `**`, `***`,
+sorted from largest to smallest. The caption shows thresholds through
+the strongest marker displayed.}
 
-\item{limits}{Fill limits; values outside are squished. Defaults to a
-symmetric range around 0.}
+\item{limits}{Fill limits on the original scale. Values outside are
+clipped for colour only. Defaults to 0 to 1 for proportions and a
+symmetric range around 0 for log ratios.}
 
-\item{show_values}{Print the value in each tile.}
+\item{show_values}{Print numbers in each tile. By default (`NULL`),
+only stars are shown for more than 15 cell types.}
 
 \item{triangle}{`"auto"` (default): pair-level values, which are symmetric,
 are shown once (lower triangle with the diagonal); directional values are
@@ -48,11 +50,11 @@ ignored for directional values, whose two triangles differ).}
 A ggplot object.
 }
 \description{
-Plot the `log2_oe` matrix returned by [nhood_enrichment()] and mark the
-cell-type pairs that pass the within-sample test after
-Benjamini-Hochberg correction over all K (K + 1) / 2 unordered pairs
-(`padj`). The matrix is symmetrised (mean of i -> j and j -> i), so by
-default only one triangle is drawn.
+Plot results from [nhood_enrichment()]. By default stars indicate
+Westfall-Young max-T adjusted p-values over unordered pairs or, for
+directional statistics, ordered pairs. Pair-level values are averaged
+over both directions and shown once. Contact and dominance proportions
+are displayed as percentages.
 }
 \examples{
 if (requireNamespace("ggplot2", quietly = TRUE)) {

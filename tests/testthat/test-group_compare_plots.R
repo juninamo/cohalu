@@ -29,3 +29,30 @@ test_that("plot helpers return ggplot objects", {
     "ggplot"
   )
 })
+
+test_that("heatmaps show absolute percentages and legible labels on dark tiles", {
+  skip_if_not_installed("ggplot2")
+  lab <- c("ClusterA", "ClusterB")
+  m <- matrix(c(0, 1, 0.45, NA), 2, dimnames = list(lab, lab))
+  p <- plot_nhood_heatmap(list(contact = m, contact_padj = m), value = "contact")
+  expect_equal(p$data$txt, c("0.0%\n***", "100.0%", "45.0%", "n/a"))
+  expect_match(p$labels$caption, "max-T")
+  expect_equal(p$scales$get_scales("fill")$limits, c(0, 1))
+  labels <- ggplot2::ggplot_build(p)$data[[2]]
+  expect_equal(labels$colour[c(1, 2, 4)], c("black", "white", "black"))
+})
+
+test_that("heatmaps handle empty or constant results and large matrices", {
+  skip_if_not_installed("ggplot2")
+  lab <- paste0("Cluster", 1:16)
+  na <- matrix(NA_real_, 16, 16, dimnames = list(lab, lab))
+  for (m in list(na, replace(na, TRUE, 0))) {
+    p <- plot_nhood_heatmap(list(log2_oe = m, padj = na))
+    expect_equal(p$scales$get_scales("fill")$limits, c(-1, 1))
+    expect_true(all(p$data$txt == ""))
+    expect_null(p$labels$caption)
+    expect_no_warning(ggplot2::ggplot_build(p))
+  }
+  p <- plot_nhood_heatmap(list(log2_oe = na), significance = NULL, show_values = TRUE)
+  expect_true(all(p$data$txt == "n/a"))
+})

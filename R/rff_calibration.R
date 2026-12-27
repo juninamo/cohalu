@@ -114,7 +114,7 @@
 #' profile is the held-out log-likelihood gain over the same model without
 #' the program; its maximum (refined by a parabola in log length scale) is
 #' the estimate. A spatial block bootstrap of the per-bin held-out gains
-#' gives a 95% interval and standard errors of the gains; the interval
+#' gives a 95\% interval and standard errors of the gains; the interval
 #' reflects the uncertainty of the held-out criterion for this field
 #' realisation only and was much narrower than the spread between
 #' replicate spike-ins.
@@ -164,7 +164,7 @@
 #' @param fit Output of [fit_spatial_rff()] (preferably `basis = "grid"`).
 #' @param binned The `binned_transcripts` object used for the fit.
 #' @param factors Factors to profile (names or indices of `fit$L`). Default:
-#'   factors with program strength at least 10% of the largest and a
+#'   factors with program strength at least 10\% of the largest and a
 #'   loading pattern not dominated by a part shared by all genes (uniform
 #'   share <= 0.5).
 #' @param ls_grid Length scales (coordinate units) to profile.
@@ -187,7 +187,7 @@
 #'
 #' @return An object of class `rff_ls_profile`: `summary` (one row per
 #'   profiled factor: `factor`, `lengthscale` (estimate), `lower`, `upper`
-#'   (95% bootstrap interval), `grid_best`, `gain` (held-out log-likelihood
+#'   (95\% bootstrap interval), `grid_best`, `gain` (held-out log-likelihood
 #'   gain at the best grid length scale), `gain_se`, `heldout_dev_explained`
 #'   (share of the held-out deviance of the program genes explained by the
 #'   program), `at_boundary` (maximum at the edge of `ls_grid`), `n_genes`,

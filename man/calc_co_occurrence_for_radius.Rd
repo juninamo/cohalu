@@ -17,7 +17,8 @@ calc_co_occurrence_for_radius(
 
 \item{radius}{Radius to define local neighborhood.}
 
-\item{sample_key}{Metadata column specifying sample identity.}
+\item{sample_key}{Retained for compatibility. Image membership and labels
+are matched using centroid cell IDs.}
 
 \item{cluster_key}{Metadata column specifying cluster labels.}
 

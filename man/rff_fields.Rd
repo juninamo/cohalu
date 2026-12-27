@@ -52,7 +52,7 @@ transcripts assigned to it).
 \details{
 The fields are on the unit-variance scale of `fit$field_grid` (each field
 has variance 1 over the fitted tissue). The contribution of the factors to
-the log intensity of gene `j` at a point is `fields[, factors] %*% fit$L[j, ]`
+the log intensity of gene `j` at a point is `fields[, factors] \%*\% fit$L[j, ]`
 (plus `fit$sigma0` times the density field when it was fitted).
 }
 \examples{

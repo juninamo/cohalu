@@ -24,7 +24,7 @@ rff_lengthscale_vi(
 \item{binned}{The `binned_transcripts` object used for the fit.}
 
 \item{factors}{Factors to profile (names or indices of `fit$L`). Default:
-factors with program strength at least 10% of the largest and a
+factors with program strength at least 10\% of the largest and a
 loading pattern not dominated by a part shared by all genes (uniform
 share <= 0.5).}
 

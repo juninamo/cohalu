@@ -63,6 +63,9 @@
 #' @param max_cells Maximum number of cells drawn as points (summaries use
 #'   all cells).
 #' @param alpha Significance level used for flags and findings.
+#' @param min_r Minimum absolute correlation for matching a detection axis
+#'   to a program map. Defaults to the fitted setting for an rff_programs
+#'   object and 0.5 otherwise.
 #' @param export Write the machine-readable outputs to `out_dir`.
 #' @param out_dir Directory for the outputs (default: `<file without
 #'   extension>_files` next to the HTML).
