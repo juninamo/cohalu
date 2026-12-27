@@ -438,21 +438,51 @@ or a permutation test that shuffles $x_p$ between patients. BH over pairs.
 
 ### Pair correlation of transcripts — `pcf_cross()`, `pcf_matrix()`
 
-Transcripts are counted in square bins ($Y_A(u)$ = transcripts of gene
-set A in bin $u$, inside the tissue mask $W$). With the FFT
-cross-correlation $P_{AB}(h) = \sum_u Y_A(u)\, Y_B(u + h)$ and the mask
-overlap $O(h) = \sum_u W(u) W(u + h)$,
+`bin_transcripts()` applies the quality filter and the inclusive `bbox`
+crop before counting. It uses all remaining transcripts to define the
+tissue mask $W$, then applies `genes` to the counts. Preselecting genes
+in the reader changes the input to both steps.
+
+Let $Y_A(u)$ count transcripts in set A in square bin $u$, zero outside
+$W$. Write $n_A = \sum_u Y_A(u)$ and $\lambda_A = n_A / \sum_u W(u)$.
+The FFT gives ordered pair counts and mask overlap for each grid
+displacement $h$. At zero lag we subtract the $n_{A\cap B}$ transcripts
+shared by both sets so that distinct transcripts in the same bin still count.
 
 $$
-g_{AB}(r) = \frac{\sum_{|h| \approx r} P_{AB}(h)}{\lambda_A \lambda_B \sum_{|h| \approx r} O(h)},
+P_{AB}(h) = \sum_u Y_A(u) Y_B(u+h) - \mathbf{1}_{h=0} n_{A\cap B},
+\qquad O(h) = \sum_u W(u) W(u+h).
+$$
+
+For width $d$ (`r_step`, defaulting to the bin size), group bin-centre
+distances in $[kd,(k+1)d)$ for integers $k \geq 0$. Let $H_r$ contain
+the displacements with positive overlap in an annulus with midpoint
+$r=(k+1/2)d$. Only nonempty $H_r$ with $r \leq$ `r_max` are reported.
+
+$$
+g_{AB}(r) = \frac{\sum_{h\in H_r} P_{AB}(h)}{\lambda_A \lambda_B \sum_{h\in H_r} O(h)},
 \qquad
-g^{\mathrm{rel}}_{AB}(r) = \frac{g_{AB}(r)}{g_{\mathrm{all}}(r)},
+g^{\mathrm{rel}}_{AB}(r) = \frac{g_{AB}(r)}{g_{RR}(r)}.
 $$
 
-where $\lambda$ are mean intensities and $g_{\mathrm{all}}$ is the pair
-correlation of all transcripts. $g^{\mathrm{rel}}$ equals observed /
-expected under gene-label shuffling over fixed transcript positions, the
-transcript counterpart of log2 O/E; cellularity cancels.
+The numerator and denominator of $g_{AB}$ are `observed_pairs` and
+`expected_pairs` (homogeneous expectation), with `n_lags` equal to
+$|H_r|$. These columns retain their meaning for `pcf_cross(relative = TRUE)`,
+which returns the ratio in `g`. For many sets, `pcf_matrix()` reuses each
+set's FFT and returns both curves, their natural logs (`log_g` and
+`log_g_rel`), transcript totals (`n_i`, `n_j`) and the corresponding
+`reference_observed_pairs` and `reference_expected_pairs` for $R$.
+Interpret the ratio only where $g_{RR}>0$. A zero relative log means
+agreement with the reference. The `min_expected` argument of `plot_pcf()`
+filters on `expected_pairs` for display. It provides no significance test.
+
+The default reference $R$ contains all binned genes. With $N$ reference
+transcripts including both sets, the fraction of ordered pairs expected
+to be A–B under random labelling without replacement is
+$(n_A n_B - n_{A\cap B})/[N(N-1)]$. The ratio above uses $n_A n_B/N^2$,
+so its random-labelling interpretation is approximate for finite samples,
+especially for small overlapping sets. A separate reference panel
+defines a comparison to that panel's spatial clustering.
 
 ### Random-feature log-Gaussian Cox process — `fit_spatial_rff()`
 
@@ -462,15 +492,24 @@ y_{bj} \sim \mathrm{NB}(\mu_{bj}),\quad
 \quad f_k(u) = \phi_k(u)^\top \gamma_k,
 $$
 
-with random Fourier features $\phi(u) = \sqrt{2/M}\,[\cos(\omega_m^\top u / \ell + b_m)]_m$,
+with default random Fourier features
+$\phi(u) = M^{-1/2}[\cos(\omega_m^\top u / \ell),\sin(\omega_m^\top u / \ell)]_{m=1}^M$,
 $\omega_m \sim N(0, I)$ (Gundersen, Zhang & Engelhardt, AISTATS 2021).
-The coordinates $u_b$ are observed, so only the fields and loadings are
-estimated (MAP, L-BFGS-B, analytic gradients). Model pair correlations
-follow from $g_{AB}(r) = \exp \mathrm{Cov}[\log\lambda_A(u), \log\lambda_B(u + r)]$;
-removing $f_0$ gives the composition version. Because each $f_k$ is a
+The coordinates $u_b$ are observed and the model is fitted by MAP
+(L-BFGS-B, analytic gradients). By default `rff_pair_correlation()` applies
+the FFT estimator to fitted intensities (`method = "intensity"`).
+The alternative `method = "gaussian"` uses the Gaussian log-intensity
+identity $g_{AB}(r) = \exp \mathrm{Cov}[\log\lambda_A(u), \log\lambda_B(u + r)]$.
+Removing $f_0$ gives the composition version. Because each $f_k$ is a
 function of the coordinates, `rff_fields()` evaluates the fitted
 (unit-variance) fields at any point - cell centroids or transcripts - and
 averages them per cell when a cell id is given.
+
+Fitted kernel length scales can depend strongly on initialization and bin
+size. Profile held-out likelihood with `rff_lengthscale_profile()` and
+check `identifiable`, uncertainty and sensitivity to bin size. Treat
+the kernel-dependent `rff_reach()` conversion as a guide to ranking
+spatial ranges. It cannot establish a physical interaction distance.
 
 **Residual factors.** To look for spatial programs that known structure does
 not explain, a per-bin, per-gene log offset $o_{bj}$ is added,

@@ -36,6 +36,9 @@
 * PCF results now include observed/expected pair counts and lag support.
   New `plot_pcf()` plots full or relative distance curves and can suppress
   annuli with low expected support.
+* `pcf_cross()` and `pcf_matrix()` exclude the right edge of the last
+  annulus. This prevents spurious missing rows when a grid displacement
+  falls exactly on that edge, as in the Xenium tutorial.
 
 # cohalu 0.99.3
 

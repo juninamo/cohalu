@@ -13,25 +13,27 @@ pcf_matrix(
 )
 }
 \arguments{
-\item{binned}{A `binned_transcripts` object.}
+\item{binned}{A \code{binned_transcripts} object.}
 
 \item{gene_sets}{Named list of gene vectors.}
 
 \item{r_max, r_step}{Distance range and annulus width.}
 
 \item{reference}{Genes defining the reference pattern for the relative
-pair correlation (default: all binned genes; with a marker-only
-binning this is "all marker transcripts", the analogue of permuting
-labels among typed cells).}
+pair correlation. Defaults to all binned genes, so binning only markers
+gives a marker-only reference even with a full tissue mask.}
 }
 \value{
-A data.frame with `cluster_i`, `cluster_j` (unordered, i <= j in
-  the order of `gene_sets`), `r`, `g` / `log_g` (full), `g_rel` /
-  `log_g_rel` (relative to the reference), and pair-count / lag support
-  columns for identifying noisy distance annuli.
+A data.frame with \code{cluster_i}, \code{cluster_j} (unordered, i <= j in
+the order of \code{gene_sets}), \code{r}, \code{g} / \code{log_g} (full), \code{g_rel} /
+\code{log_g_rel} (relative to the reference). Logs are natural. Support
+includes \code{observed_pairs}, \code{expected_pairs} and \code{n_lags} as in
+\code{\link[=pcf_cross]{pcf_cross()}}, \code{reference_observed_pairs}, \code{reference_expected_pairs}
+and transcript totals \code{n_i}, \code{n_j}. Check that the reference has
+observed pairs before interpreting a relative value.
 }
 \description{
-**Experimental.** Compute [pcf_cross()] for all pairs of gene sets at
+\strong{Experimental.} Compute \code{\link[=pcf_cross]{pcf_cross()}} for all pairs of gene sets at
 once. The FFT of each set is computed a single time, which makes whole
 5K-panel Xenium sections with dozens of pairs practical.
 }

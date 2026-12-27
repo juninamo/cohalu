@@ -110,6 +110,7 @@ reference:
   - bin_transcripts
   - pcf_cross
   - pcf_matrix
+  - plot_pcf
   - colocalization_gene_matrix
   - colocalization_modules
   - colocalization_submodules

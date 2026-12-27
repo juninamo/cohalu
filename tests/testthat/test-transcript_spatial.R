@@ -102,6 +102,18 @@ test_that("pcf_matrix agrees with pcf_cross", {
   expect_true(all(m$expected_pairs > 0))
 })
 
+test_that("an exact outer grid lag does not add a missing annulus", {
+  # The final midpoint is 90. A 92-unit lag lies on its excluded right edge.
+  tx <- data.frame(x = seq(0, 96, by = 4), y = 0, gene = "A")
+  b <- bin_transcripts(tx, bin_size = 4, bbox = c(0, 100, 0, 4))
+  single <- pcf_cross(b, "A", r_max = 90)
+  pairs <- pcf_matrix(b, list(A = "A"), r_max = 90)
+  expect_equal(single$r, seq(2, 90, by = 4))
+  expect_equal(pairs$r, single$r)
+  expect_equal(tail(single$observed_pairs, 1), 6)
+  expect_equal(pairs$observed_pairs, single$observed_pairs)
+})
+
 test_that("plot_pcf visualizes and filters pair-correlation support", {
   skip_if_not_installed("ggplot2")
   x <- data.frame(cluster_i = rep(c("A", "A"), each = 3),
