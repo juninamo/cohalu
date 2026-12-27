@@ -50,6 +50,24 @@
     </div>
 
     <div class="section level2">
+<h2 class="pkg-version" data-toc-text="development version" id="cohalu-development-version">cohalu (development version)<a class="anchor" aria-label="anchor" href="#cohalu-development-version"></a></h2>
+<div class="section level3">
+<h3 id="neighbourhood-enrichment-and-plots-development-version">Neighbourhood enrichment and plots<a class="anchor" aria-label="anchor" href="#neighbourhood-enrichment-and-plots-development-version"></a></h3>
+<ul><li>
+<code><a href="../reference/nhood_enrichment.html">nhood_enrichment()</a></code> reuses the graph across permutations and computes contact and dominance from sparse neighbour counts. It accepts tibbles and preserves matrix dimensions when only one cell type is present. The default kNN graph now includes self even with coincident centroids.</li>
+<li>
+<code><a href="../reference/nhood_enrichment.Seurat.html">nhood_enrichment.Seurat()</a></code>, <code><a href="../reference/cooccur_local.Seurat.html">cooccur_local.Seurat()</a></code> and <code><a href="../reference/calc_co_occurrence_for_radius.html">calc_co_occurrence_for_radius()</a></code> match labels by centroid cell ID. Results can change when metadata and image order differ. The latter two functions retain <code>sample_key</code> for compatibility and use image membership from the centroids.</li>
+<li>
+<code><a href="../reference/plot_nhood_heatmap.html">plot_nhood_heatmap()</a></code> shows contact and dominance on a 0–100% scale, chooses text colour for contrast and labels the default max-T adjustment. For more than 15 types the default view shows stars alone. Set <code>show_values = TRUE</code> to retain all numeric labels.</li>
+<li>
+<code><a href="../reference/compute_co_occurrence_ratio.html">compute_co_occurrence_ratio()</a></code> now uses vectorised row and column operations. <code><a href="../reference/search_interaction_spot.html">search_interaction_spot()</a></code> uses <code><a href="https://r.igraph.org/reference/make_graph.html" class="external-link">igraph::make_graph()</a></code>.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="package-documentation-development-version">Package documentation<a class="anchor" aria-label="anchor" href="#package-documentation-development-version"></a></h3>
+<ul><li>Fixed truncated percentages and matrix products in the RFF help pages and documented the <code>min_r</code> argument to <code><a href="../reference/rff_report.html">rff_report()</a></code>.</li>
+</ul></div>
+</div>
+    <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.99.3" id="cohalu-0993">cohalu 0.99.3<a class="anchor" aria-label="anchor" href="#cohalu-0993"></a></h2>
 <div class="section level3">
 <h3 id="radius-neighbourhoods-are-no-longer-truncated-behaviour-change-0-99-3">Radius neighbourhoods are no longer truncated (behaviour change)<a class="anchor" aria-label="anchor" href="#radius-neighbourhoods-are-no-longer-truncated-behaviour-change-0-99-3"></a></h3>

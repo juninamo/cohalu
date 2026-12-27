@@ -1,6 +1,9 @@
 # Neighborhood Enrichment (Seurat Method)
 
-Neighborhood Enrichment (Seurat Method)
+Each image has a separate neighbour graph. Cell labels are matched to
+centroids by cell ID. Counts are pooled and labels are shuffled across
+all included cells. Use nhood_enrichment_per_sample() to analyse images
+separately.
 
 ## Usage
 
@@ -29,7 +32,8 @@ nhood_enrichment.Seurat(
 
 - neighbors.k:
 
-  Number of neighbors to construct graph.
+  Number of neighbors per cell, including the cell itself for the
+  default kNN graph, even when multiple centroids coincide.
 
 - connectivity_key:
 
@@ -47,7 +51,7 @@ nhood_enrichment.Seurat(
 
 - n_perms:
 
-  Number of permutations for significance testing.
+  Positive integer number of label permutations.
 
 - seed:
 

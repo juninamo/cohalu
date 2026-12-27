@@ -26,7 +26,8 @@ calc_co_occurrence_for_radius(
 
 - sample_key:
 
-  Metadata column specifying sample identity.
+  Retained for compatibility. Image membership and labels are matched
+  using centroid cell IDs.
 
 - cluster_key:
 

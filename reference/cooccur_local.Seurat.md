@@ -43,7 +43,8 @@ cooccur_local.Seurat(
 
 - sample_key:
 
-  Metadata column with sample ID.
+  Retained for compatibility. Image membership and labels are matched
+  using centroid cell IDs.
 
 - neighbors.k:
 

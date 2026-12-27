@@ -1,5 +1,38 @@
 # Changelog
 
+## cohalu (development version)
+
+### Neighbourhood enrichment and plots
+
+- [`nhood_enrichment()`](https://juninamo.github.io/cohalu/reference/nhood_enrichment.md)
+  reuses the graph across permutations and computes contact and
+  dominance from sparse neighbour counts. It accepts tibbles and
+  preserves matrix dimensions when only one cell type is present. The
+  default kNN graph now includes self even with coincident centroids.
+- [`nhood_enrichment.Seurat()`](https://juninamo.github.io/cohalu/reference/nhood_enrichment.Seurat.md),
+  [`cooccur_local.Seurat()`](https://juninamo.github.io/cohalu/reference/cooccur_local.Seurat.md)
+  and
+  [`calc_co_occurrence_for_radius()`](https://juninamo.github.io/cohalu/reference/calc_co_occurrence_for_radius.md)
+  match labels by centroid cell ID. Results can change when metadata and
+  image order differ. The latter two functions retain `sample_key` for
+  compatibility and use image membership from the centroids.
+- [`plot_nhood_heatmap()`](https://juninamo.github.io/cohalu/reference/plot_nhood_heatmap.md)
+  shows contact and dominance on a 0–100% scale, chooses text colour for
+  contrast and labels the default max-T adjustment. For more than 15
+  types the default view shows stars alone. Set `show_values = TRUE` to
+  retain all numeric labels.
+- [`compute_co_occurrence_ratio()`](https://juninamo.github.io/cohalu/reference/compute_co_occurrence_ratio.md)
+  now uses vectorised row and column operations.
+  [`search_interaction_spot()`](https://juninamo.github.io/cohalu/reference/search_interaction_spot.md)
+  uses
+  [`igraph::make_graph()`](https://r.igraph.org/reference/make_graph.html).
+
+### Package documentation
+
+- Fixed truncated percentages and matrix products in the RFF help pages
+  and documented the `min_r` argument to
+  [`rff_report()`](https://juninamo.github.io/cohalu/reference/rff_report.md).
+
 ## cohalu 0.99.3
 
 ### Radius neighbourhoods are no longer truncated (behaviour change)

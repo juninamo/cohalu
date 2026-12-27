@@ -13,7 +13,7 @@ the fitted field predicts its counts from the neighbouring bins. The
 profile is the held-out log-likelihood gain over the same model without
 the program; its maximum (refined by a parabola in log length scale) is
 the estimate. A spatial block bootstrap of the per-bin held-out gains
-gives a 95
+gives a 95% interval and standard errors of the gains; the interval
 reflects the uncertainty of the held-out criterion for this field
 realisation only and was much narrower than the spread between
 replicate spike-ins."><meta property="og:description" content="**Experimental.** [fit_spatial_rff()] does not estimate length scales:
@@ -30,7 +30,7 @@ the fitted field predicts its counts from the neighbouring bins. The
 profile is the held-out log-likelihood gain over the same model without
 the program; its maximum (refined by a parabola in log length scale) is
 the estimate. A spatial block bootstrap of the per-bin held-out gains
-gives a 95
+gives a 95% interval and standard errors of the gains; the interval
 reflects the uncertainty of the held-out criterion for this field
 realisation only and was much narrower than the spread between
 replicate spike-ins."><meta property="og:image" content="https://juninamo.github.io/cohalu/logo.png"><meta name="description" content="COHALU: calibrated co-localization for spatial transcriptomics: neighbourhood enrichment, local hotspots, patient-level case-control and paired comparison, and segmentation-free analysis of transcript coordinates."></head><body>
@@ -99,7 +99,7 @@ the fitted field predicts its counts from the neighbouring bins. The
 profile is the held-out log-likelihood gain over the same model without
 the program; its maximum (refined by a parabola in log length scale) is
 the estimate. A spatial block bootstrap of the per-bin held-out gains
-gives a 95<!-- % interval and standard errors of the gains; the interval -->
+gives a 95% interval and standard errors of the gains; the interval
 reflects the uncertainty of the held-out criterion for this field
 realisation only and was much narrower than the spread between
 replicate spike-ins.</p>
@@ -138,7 +138,7 @@ replicate spike-ins.</p>
 
 <dt id="arg-factors">factors<a class="anchor" aria-label="anchor" href="#arg-factors"></a></dt>
 <dd><p>Factors to profile (names or indices of `fit$L`). Default:
-factors with program strength at least 10<!-- % of the largest and a -->
+factors with program strength at least 10% of the largest and a
 loading pattern not dominated by a part shared by all genes (uniform
 share &lt;= 0.5).</p></dd>
 
@@ -194,7 +194,7 @@ hardly inform the field.</p></dd>
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>An object of class `rff_ls_profile`: `summary` (one row per
   profiled factor: `factor`, `lengthscale` (estimate), `lower`, `upper`
-  (95<!-- % bootstrap interval), `grid_best`, `gain` (held-out log-likelihood -->
+  (95% bootstrap interval), `grid_best`, `gain` (held-out log-likelihood
   gain at the best grid length scale), `gain_se`, `heldout_dev_explained`
   (share of the held-out deviance of the program genes explained by the
   program), `at_boundary` (maximum at the edge of `ls_grid`), `n_genes`,

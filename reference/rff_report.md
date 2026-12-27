@@ -122,6 +122,12 @@ rff_report(
 
   Significance level used for flags and findings.
 
+- min_r:
+
+  Minimum absolute correlation for matching a detection axis to a
+  program map. Defaults to the fitted setting for an rff_programs object
+  and 0.5 otherwise.
+
 - export:
 
   Write the machine-readable outputs to \`out_dir\`.

@@ -131,7 +131,7 @@ extrapolated.</p></dd>
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The fields are on the unit-variance scale of `fit$field_grid` (each field
 has variance 1 over the fitted tissue). The contribution of the factors to
-the log intensity of gene `j` at a point is `fields[, factors] <!-- %*% fit$L[j, ]` -->
+the log intensity of gene `j` at a point is `fields[, factors] %*% fit$L[j, ]`
 (plus `fit$sigma0` times the density field when it was fitted).</p>
     </div>
     <div class="section level2">

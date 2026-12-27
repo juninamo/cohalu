@@ -1,5 +1,18 @@
 # Gene-program test on smoothed residuals, with the fitted RFLVM as null model
 
+\*\*Experimental.\*\* A hybrid of residual PCA and the random-feature
+model. The fit of \[fit_spatial_rff()\] supplies the null model: bin
+area, \`offset\`, gene intercepts, the cellularity field and the part of
+every factor that is shared by all genes (the mean of its loadings),
+i.e. everything except gene programs. Pearson residuals of the counts
+under this null mean (negative binomial variance with the fitted
+dispersions) are Gaussian-smoothed; the per-bin direction of a
+multiplicative effect shared by all genes (proportional to
+\\\sqrt{\mu}\\) is projected out, genes are standardised, and the
+variance shares of the principal components are compared with those of
+data simulated from the null model (parametric bootstrap through the
+same pipeline).
+
 ## Usage
 
 ``` r
@@ -67,8 +80,8 @@ rff_program_test(
   a smooth mean), as described above. It assumes that residual variation
   not shared by genes is spatially independent; when genes have their
   own spatially autocorrelated residual structure (usual in real tissue)
-  it calls components in almost every tissue (100 simulated tissues with
-  gene-specific residual fields) - significance then means only
+  it calls components in almost every tissue (100% of simulated tissues
+  with gene-specific residual fields) - significance then means only
   "structure the offset misses". \`"shift"\`: gene-shift surrogates that
   keep each gene's own spatial autocorrelation. Every gene's counts are
   moved together with its null mean by an independent random rigid
@@ -83,15 +96,16 @@ rff_program_test(
   300 um, 30 genes) it called 0/40 tissues without any residual
   structure, 1/40, 1/40 and 4/40 with independent gene-specific residual
   fields of length scale 10, 20 and 40 um, 0/20 with extra cellularity,
-  and 80 tissues with a 2-8-gene program. Gene-specific fields at scales
-  larger than the program mask it (amplitude 1 program with 20 um fields
-  of sd 0.25: 4/30 called); use \`highpass\` then. A covariate missing
-  from the offset that moves several genes together is a shared
-  structure and is called. On real Xenium windows, data with every gene
-  shifted independently were called in 0/30 replicates for three windows
-  but in 3/10 and 5/10 for two (an irregular tissue mask; a window
-  dominated by a large lymphoid aggregate), so borderline p-values on
-  real data should be read with care.
+  and 80% (amplitude 0.5) to 100% (amplitude \>= 1) of tissues with a
+  2-8-gene program. Gene-specific fields at scales larger than the
+  program mask it (amplitude 1 program with 20 um fields of sd 0.25:
+  4/30 called); use \`highpass\` then. A covariate missing from the
+  offset that moves several genes together is a shared structure and is
+  called. On real Xenium windows, data with every gene shifted
+  independently were called in 0/30 replicates for three windows but in
+  3/10 and 5/10 for two (an irregular tissue mask; a window dominated by
+  a large lymphoid aggregate), so borderline p-values on real data
+  should be read with care.
 
 - highpass:
 
@@ -115,13 +129,13 @@ rff_program_test(
   statistic is computed for gene-shift surrogates: \`p\` compares the
   held-out share with them, \`excess\` = held-out share / surrogate
   mean - 1 is the effect size (0 = no more shared structure than
-  gene-shifted data), with a 95 \`excess_upper\`; \`n_boot_ci\`
-  replicates), and \`call\` combines \`p\`, the effect-size threshold
-  and, if given, the control comparison. Cross-fitting removes the
-  selection bias of in-sample shares, but on real tissue shared nuisance
-  structure (spill-over, mixing, cellularity) is real and replicates
-  across halves: use \`control\` or \`min_effect\` to ask for more than
-  that.
+  gene-shifted data), with a 95% block-bootstrap interval
+  (\`excess_lower\`, \`excess_upper\`; \`n_boot_ci\` replicates), and
+  \`call\` combines \`p\`, the effect-size threshold and, if given, the
+  control comparison. Cross-fitting removes the selection bias of
+  in-sample shares, but on real tissue shared nuisance structure
+  (spill-over, mixing, cellularity) is real and replicates across
+  halves: use \`control\` or \`min_effect\` to ask for more than that.
 
 - crossfit_block:
 
@@ -153,12 +167,12 @@ rff_program_test(
 
   Only for \`null = "shift"\` without cross-fitting (the cross-fitted
   test always uses it): floor the Poisson variance of the Pearson
-  residuals at 5 give near-zero means for genes of absent cell types, so
-  single spill-over transcripts would dominate) and take surrogate
-  sources that fall outside the tissue from further independent rigid
-  transformations of the same gene (instead of zeros, which created
-  shared structure in the surrogates of windows with ragged tissue
-  masks).
+  residuals at 5% of each gene's mean per bin (owner-type offsets give
+  near-zero means for genes of absent cell types, so single spill-over
+  transcripts would dominate) and take surrogate sources that fall
+  outside the tissue from further independent rigid transformations of
+  the same gene (instead of zeros, which created shared structure in the
+  surrogates of windows with ragged tissue masks).
 
 - control_stat:
 
@@ -170,8 +184,10 @@ rff_program_test(
   components?). On 24 non-TLS tiles of a real RA Xenium section both
   called 0-1/24 tiles (leave-one-out) versus 15/24 for the cross-fitted
   test alone; for 6-gene programs planted into the tiles (log-amplitude
-  0.75 / 1) the direction-wise comparison found the program in 33 of
-  tiles, the rank-wise one in 4
+  0.75 / 1) the direction-wise comparison found the program in 33% / 58%
+  of tiles, the rank-wise one in 4% / 38%.
+
+## Value
 
 A data frame with one row per component: \`component\`, \`share\`
 (variance share), \`p\`, \`factor\` and \`r_factor\` (the fitted factor
@@ -182,34 +198,32 @@ correlation) and the top genes by loading; with \`crossfit = TRUE\` also
 with \`control\`, \`p_control\`, \`control_q95\`, \`z_control_dir\`,
 \`p_control_dir\`. Attributes \`scores\` (in-tissue bins x components),
 \`loadings\` (genes x components), \`null_shares\` and, for \`null =
-"shift"\`, \`null\` (and \`crossfit\`). \*\*Experimental.\*\* A hybrid
-of residual PCA and the random-feature model. The fit of
-\[fit_spatial_rff()\] supplies the null model: bin area, \`offset\`,
-gene intercepts, the cellularity field and the part of every factor that
-is shared by all genes (the mean of its loadings), i.e. everything
-except gene programs. Pearson residuals of the counts under this null
-mean (negative binomial variance with the fitted dispersions) are
-Gaussian-smoothed; the per-bin direction of a multiplicative effect
-shared by all genes (proportional to \\\sqrt{\mu}\\) is projected out,
-genes are standardised, and the variance shares of the principal
-components are compared with those of data simulated from the null model
-(parametric bootstrap through the same pipeline). With \`sequential =
-TRUE\` (default), component \`k\` is compared with the \`k\`-th variance
-share of data simulated from the null model plus the gene programs
-(loadings minus their mean) of the \`k - 1\` strongest factors of the
-fit, so that structure already explained by earlier components is part
-of the null; testing stops at the first component with \`p \> alpha\`
-(p-values are made non-decreasing).In simulations (300 x 300 um, 30
-genes, 2 known domains in the offset; fit with \`basis = "grid"\`, fixed
-length scale 8 um, \`ard = 100\`) this test was as powerful as residual
-PCA with its own bootstrap (20/20 tissues at program amplitude 0.5, vs
-12-13/20 for \[rff_factor_test()\]), called 1/40 tissues whose only
-extra structure was cellularity shared by all genes (residual PCA 12/20)
-and 3/60 tissues without any program. When to use / limitations The
-simulation calibration above does not carry over to real tissue: there
-the gene-shift null is valid (gene-shifted data were called in 0/46
-windows), but real tissue always carries shared residual structure, and
-the plain test called 95 windows and 42 TRUE\` and \`control\` from
+"shift"\`, \`null\` (and \`crossfit\`).
+
+## Details
+
+With \`sequential = TRUE\` (default), component \`k\` is compared with
+the \`k\`-th variance share of data simulated from the null model plus
+the gene programs (loadings minus their mean) of the \`k - 1\` strongest
+factors of the fit, so that structure already explained by earlier
+components is part of the null; testing stops at the first component
+with \`p \> alpha\` (p-values are made non-decreasing).
+
+In simulations (300 x 300 um, 30 genes, 2 known domains in the offset;
+fit with \`basis = "grid"\`, fixed length scale 8 um, \`ard = 100\`)
+this test was as powerful as residual PCA with its own bootstrap (20/20
+tissues at program amplitude 0.5, vs 12-13/20 for
+\[rff_factor_test()\]), called 1/40 tissues whose only extra structure
+was cellularity shared by all genes (residual PCA 12/20) and 3/60
+tissues without any program.
+
+## When to use / limitations
+
+The simulation calibration above does not carry over to real tissue:
+there the gene-shift null is valid (gene-shifted data were called in
+0/46 windows), but real tissue always carries shared residual structure,
+and the plain test called 95% of TLS windows and 42% of negative-control
+tiles. On real data use \`crossfit = TRUE\` and \`control\` from
 \[rff_control_reference()\], built from at least 19 negative-control
 regions of the same data type: 0-1 of 24 control tiles were then called
 on four data types, at a power cost for weak programs and small windows.
@@ -218,4 +232,31 @@ new biological program: check cell-type / sub-lineage residuals and
 technical axes with \[rff_report()\], and confirm on held-out data with
 \[rff_transfer_test()\].
 
+## See also
+
 \[fit_spatial_rff()\], \[rff_factor_test()\], \[rff_offset()\]
+
+## Examples
+
+``` r
+# \donttest{
+tx <- simulate_transcripts(size = 100, rate = 0.02, n_genes_per_set = 3)
+b <- bin_transcripts(tx, bin_size = 6)
+fit <- fit_spatial_rff(b, n_factors = 2, ard = 2, n_features = 24, max_iter = 40)
+rff_program_test(fit, b, n_boot = 19)
+#>   component      share    p  factor  r_factor
+#> 1       PC1 0.54307310 0.05 factor2 0.8601089
+#> 2       PC2 0.27262779 0.05 factor1 0.4313078
+#> 3       PC3 0.05733013 1.00 factor1 0.2522480
+#> 4       PC4 0.04647964   NA factor1 0.2007802
+#> 5       PC5 0.02562339   NA factor1 0.2459856
+#> 6       PC6 0.02226978   NA factor2 0.0422166
+#>                                                         top_genes
+#> 1 B_3 (+0.42), B_2 (+0.42), B_1 (+0.41), A_1 (-0.41), A_2 (-0.40)
+#> 2 C_2 (-0.54), C_3 (-0.53), C_1 (-0.53), A_3 (+0.21), A_2 (+0.18)
+#> 3 C_1 (-0.76), C_3 (+0.42), C_2 (+0.30), A_1 (+0.22), B_1 (+0.20)
+#> 4 C_2 (+0.71), C_3 (-0.67), B_1 (+0.18), B_3 (-0.10), B_2 (-0.06)
+#> 5 A_2 (-0.73), A_1 (+0.60), C_3 (-0.18), B_1 (-0.18), C_1 (+0.13)
+#> 6 A_3 (-0.74), A_1 (+0.38), B_1 (-0.36), A_2 (+0.34), B_3 (+0.19)
+# }
+```

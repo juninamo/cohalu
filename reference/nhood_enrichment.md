@@ -29,7 +29,8 @@ nhood_enrichment(
 
 - neighbors.k:
 
-  Number of neighbors to use.
+  Number of neighbors per cell, including the cell itself for the
+  default kNN graph, even when multiple centroids coincide.
 
 - connectivity_key:
 
@@ -47,7 +48,7 @@ nhood_enrichment(
 
 - n_perms:
 
-  Number of permutations.
+  Positive integer number of label permutations.
 
 - seed:
 
