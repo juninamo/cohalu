@@ -18,6 +18,68 @@ NULL
   }
 }
 
+#' Plot segmentation-free pair-correlation curves
+#'
+#' Plot the distance-dependent output of [pcf_cross()] or [pcf_matrix()].
+#' The horizontal zero line denotes spatial independence on the log scale.
+#' Annuli with too few expected pairs can be removed to avoid visually
+#' over-interpreting unstable long-distance estimates.
+#'
+#' @param x A data frame returned by [pcf_cross()] or [pcf_matrix()].
+#' @param value Curve to draw. By default, use `log_g_rel` when available and
+#'   otherwise `log_g`.
+#' @param pairs Optional character vector of pair labels such as `"A x B"`.
+#'   Pair labels are available when `x` comes from [pcf_matrix()].
+#' @param min_expected Drop annuli with fewer than this many expected pairs.
+#' @param facet If `TRUE`, show each pair in a separate panel.
+#'
+#' @return A ggplot object.
+#' @export
+#' @examples
+#' if (requireNamespace("ggplot2", quietly = TRUE)) {
+#'   tx <- simulate_transcripts(size = 80, rate = 0.02)
+#'   b <- bin_transcripts(tx, bin_size = 5)
+#'   sets <- split(attr(tx, "truth")$genes, attr(tx, "truth")$set_of)
+#'   plot_pcf(pcf_matrix(b, sets, r_max = 20))
+#' }
+plot_pcf <- function(x, value = NULL, pairs = NULL, min_expected = 0, facet = TRUE) {
+  .require_ggplot2()
+  if (!is.data.frame(x) || !"r" %in% names(x))
+    stop("`x` must be a data frame returned by pcf_cross() or pcf_matrix().")
+  if (is.null(value)) value <- if ("log_g_rel" %in% names(x)) "log_g_rel" else "log_g"
+  if (length(value) != 1L || !value %in% names(x))
+    stop("`value` must name a column in `x`.")
+  if (length(min_expected) != 1L || !is.finite(min_expected) || min_expected < 0)
+    stop("`min_expected` must be one non-negative finite number.")
+  df <- x
+  has_pairs <- all(c("cluster_i", "cluster_j") %in% names(df))
+  df$.pair <- if (has_pairs) paste(df$cluster_i, df$cluster_j, sep = " x ") else "pair correlation"
+  if (!is.null(pairs)) {
+    if (!has_pairs) stop("`pairs` can only be used with pcf_matrix() output.")
+    df <- df[df$.pair %in% pairs, , drop = FALSE]
+  }
+  if (min_expected > 0) {
+    if (!"expected_pairs" %in% names(df))
+      stop("`min_expected` requires output containing `expected_pairs`.")
+    df <- df[is.finite(df$expected_pairs) & df$expected_pairs >= min_expected, , drop = FALSE]
+  }
+  df$.value <- df[[value]]
+  df <- df[is.finite(df$r) & is.finite(df$.value), , drop = FALSE]
+  if (!nrow(df)) stop("No finite annuli remain after filtering.")
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = .data$r, y = .data$.value,
+                                        color = .data$.pair, group = .data$.pair)) +
+    ggplot2::geom_hline(yintercept = 0, color = "grey55", linetype = "dashed") +
+    ggplot2::geom_line(linewidth = 0.7) +
+    ggplot2::geom_point(size = 1.1, alpha = 0.8) +
+    ggplot2::labs(x = "Distance", y = value, color = "Pair",
+                  title = "Segmentation-free pair correlation") +
+    ggplot2::theme_minimal()
+  if (isTRUE(facet) && length(unique(df$.pair)) > 1L) {
+    p <- p + ggplot2::facet_wrap(~ .pair) + ggplot2::guides(color = "none")
+  }
+  p
+}
+
 #' Heatmap of the disease-group effect for every cluster pair
 #'
 #' Plot `effect` (or another column from a [compare_groups()] result) as a

@@ -86,7 +86,8 @@ The notebooks behind these pages are in [`vignettes/`](vignettes/).
 - `read_xenium_transcripts()`, `bin_transcripts()`
 - Model-free cross pair correlation of gene sets: `pcf_cross()`,
   `pcf_matrix()`; the relative version is the transcript-level
-  counterpart of `log2_oe`
+  counterpart of `log2_oe`; `plot_pcf()` visualizes distance-dependent
+  curves and can hide annuli with too few expected pairs
 - Random-feature log-Gaussian Cox process factor model after Gundersen,
   Zhang & Engelhardt (AISTATS 2021): `fit_spatial_rff()`,
   `rff_pair_correlation()`; `rff_fields()` returns the fitted latent

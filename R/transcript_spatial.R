@@ -313,7 +313,10 @@ read_xenium_transcripts <- function(path, qv_min = 20, drop_controls = TRUE, bbo
 #'   `qv`, 20).
 #' @param bbox Optional bounding box `c(xmin, xmax, ymin, ymax)`.
 #' @param tissue_radius Bins within this many bins of a transcript are
-#'   flagged `in_tissue`. `Inf` flags every bin.
+#'   flagged `in_tissue`. `Inf` flags every bin. The tissue mask and the
+#'   default bounding box are estimated from all quality-filtered transcripts,
+#'   before `genes` is applied, so selecting a sparse marker panel does not
+#'   shrink the tissue or make its boundary marker-dependent.
 #'
 #' @return An object of class `binned_transcripts`: a list with `counts`
 #'   (sparse bins x genes matrix), `coords` (bin centres and `in_tissue`),
@@ -329,25 +332,45 @@ bin_transcripts <- function(tx, bin_size = 4, x_col = "x", y_col = "y",
                             tissue_radius = 2) {
   miss <- setdiff(c(x_col, y_col, gene_col), colnames(tx))
   if (length(miss)) stop("Columns not found in `tx`: ", paste(miss, collapse = ", "))
+  if (length(bin_size) != 1L || !is.finite(bin_size) || bin_size <= 0)
+    stop("`bin_size` must be one positive finite number.")
+  if (length(tissue_radius) != 1L || is.na(tissue_radius) || tissue_radius < 0 ||
+      (!is.infinite(tissue_radius) && tissue_radius != as.integer(tissue_radius)))
+    stop("`tissue_radius` must be a non-negative integer or Inf.")
   if (!is.null(qv_col)) tx <- tx[tx[[qv_col]] >= qv_min, , drop = FALSE]
-  gene <- as.character(tx[[gene_col]])
-  if (is.null(genes)) genes <- sort(unique(gene))
-  keep <- gene %in% genes
-  x <- tx[[x_col]][keep]
-  y <- tx[[y_col]][keep]
-  gene <- gene[keep]
-  if (is.null(bbox)) bbox <- c(min(x), max(x), min(y), max(y))
+  x_all <- as.numeric(tx[[x_col]])
+  y_all <- as.numeric(tx[[y_col]])
+  gene_all <- as.character(tx[[gene_col]])
+  if (!length(x_all)) stop("No transcripts remain after quality filtering.")
+  if (any(!is.finite(x_all)) || any(!is.finite(y_all)))
+    stop("Transcript coordinates must be finite.")
+  if (is.null(bbox)) {
+    bbox <- c(min(x_all), max(x_all), min(y_all), max(y_all))
+  } else {
+    if (length(bbox) != 4L || any(!is.finite(bbox)) || bbox[2] < bbox[1] || bbox[4] < bbox[3])
+      stop("`bbox` must be c(xmin, xmax, ymin, ymax) with finite ordered bounds.")
+    inside <- x_all >= bbox[1] & x_all <= bbox[2] & y_all >= bbox[3] & y_all <= bbox[4]
+    x_all <- x_all[inside]
+    y_all <- y_all[inside]
+    gene_all <- gene_all[inside]
+    if (!length(x_all)) stop("No transcripts fall inside `bbox`.")
+  }
+  if (is.null(genes)) genes <- sort(unique(gene_all))
+  genes <- unique(as.character(genes))
+  if (!length(genes)) stop("`genes` must contain at least one gene.")
+  keep <- gene_all %in% genes
+  if (!any(keep)) stop("None of `genes` occur in the filtered transcripts.")
   nx <- max(1L, as.integer(ceiling((bbox[2] - bbox[1]) / bin_size)))
   ny <- max(1L, as.integer(ceiling((bbox[4] - bbox[3]) / bin_size)))
-  ix <- pmin(pmax(floor((x - bbox[1]) / bin_size), 0), nx - 1)
-  iy <- pmin(pmax(floor((y - bbox[3]) / bin_size), 0), ny - 1)
-  bin <- ix + nx * iy + 1
-  counts <- Matrix::sparseMatrix(i = bin, j = match(gene, genes), x = 1,
+  ix_all <- pmin(floor((x_all - bbox[1]) / bin_size), nx - 1L)
+  iy_all <- pmin(floor((y_all - bbox[3]) / bin_size), ny - 1L)
+  bin_all <- ix_all + nx * iy_all + 1L
+  counts <- Matrix::sparseMatrix(i = bin_all[keep], j = match(gene_all[keep], genes), x = 1,
                                  dims = c(nx * ny, length(genes)),
                                  dimnames = list(NULL, genes))
   gx <- rep(seq_len(nx) - 1, times = ny)
   gy <- rep(seq_len(ny) - 1, each = nx)
-  occupied <- matrix(Matrix::rowSums(counts) > 0, nx, ny)
+  occupied <- matrix(tabulate(bin_all, nbins = nx * ny) > 0, nx, ny)
   in_tissue <- if (is.infinite(tissue_radius)) {
     rep(TRUE, nx * ny)
   } else {
@@ -420,8 +443,9 @@ print.binned_transcripts <- function(x, ...) {
 #'   [nhood_enrichment()]. Variation in overall cellularity cancels in the
 #'   ratio, so it is the recommended value for comparing samples.
 #'
-#' @return A data.frame with `r` (annulus midpoint), `g`, `log_g` and
-#'   `n_lags` (number of grid lags averaged).
+#' @return A data.frame with `r` (annulus midpoint), `g`, `log_g`,
+#'   `observed_pairs`, `expected_pairs`, and `n_lags` (number of grid lags
+#'   averaged). Small `expected_pairs` identifies noisy distance annuli.
 #' @export
 #' @examples
 #' tx <- simulate_transcripts(size = 150, rate = 0.01, coloc = c(A = 1, B = 1))
@@ -456,8 +480,9 @@ pcf_cross <- function(binned, set_a, set_b = set_a, r_max = 100,
 #'   labels among typed cells).
 #'
 #' @return A data.frame with `cluster_i`, `cluster_j` (unordered, i <= j in
-#'   the order of `gene_sets`), `r`, `log_g` (full) and `log_g_rel`
-#'   (relative to the reference).
+#'   the order of `gene_sets`), `r`, `g` / `log_g` (full), `g_rel` /
+#'   `log_g_rel` (relative to the reference), and pair-count / lag support
+#'   columns for identifying noisy distance annuli.
 #' @export
 #' @examples
 #' tx <- simulate_transcripts(size = 150, rate = 0.01)
@@ -468,14 +493,14 @@ pcf_matrix <- function(binned, gene_sets, r_max = 100, r_step = binned$grid$bin_
                        reference = binned$genes) {
   if (!inherits(binned, "binned_transcripts")) stop("`binned` must come from bin_transcripts().")
   if (is.null(names(gene_sets)) || any(names(gene_sets) == "")) stop("gene_sets must be a named list.")
-  gene_sets <- lapply(gene_sets, intersect, binned$genes)
+  if (anyDuplicated(names(gene_sets))) stop("gene_sets must have unique names.")
+  gene_sets <- lapply(gene_sets, function(x) intersect(unique(as.character(x)), binned$genes))
   gene_sets <- gene_sets[lengths(gene_sets) > 0]
+  if (!length(gene_sets)) stop("No genes in `gene_sets` occur in the binned data.")
   g <- binned$grid
   nx <- g$nx; ny <- g$ny; d <- g$bin_size
   mask <- matrix(as.numeric(binned$coords$in_tissue), nx, ny)
-  field <- function(genes) {
-    matrix(Matrix::rowSums(binned$counts[, genes, drop = FALSE]), nx, ny) * mask
-  }
+  mask_vec <- as.numeric(mask)
   px <- stats::nextn(2 * nx); py <- stats::nextn(2 * ny)
   pad <- function(m) { out <- matrix(0, px, py); out[seq_len(nx), seq_len(ny)] <- m; out }
   inv <- function(fa, fb) Re(stats::fft(Conj(fa) * fb, inverse = TRUE)) / (px * py)
@@ -487,6 +512,7 @@ pcf_matrix <- function(binned, gene_sets, r_max = 100, r_step = binned$grid$bin_
   breaks <- seq(0, r_max + r_step, by = r_step)
   ann <- findInterval(dist[ok], breaks)
   ov_ann <- tapply(overlap[ok], ann, sum)
+  nl_ann <- tapply(rep.int(1L, sum(ok)), ann, sum)
   idx <- as.integer(names(ov_ann))
   rmid <- (breaks[idx] + breaks[idx + 1]) / 2
   area_bins <- sum(mask)
@@ -494,25 +520,45 @@ pcf_matrix <- function(binned, gene_sets, r_max = 100, r_step = binned$grid$bin_
     pairs <- inv(fa_hat, fb_hat)
     pairs[1, 1] <- pairs[1, 1] - self
     obs <- tapply(pairs[ok], ann, sum)
-    as.numeric(obs / (ov_ann * (tot_a / area_bins) * (tot_b / area_bins)))
+    expd <- ov_ann * (tot_a / area_bins) * (tot_b / area_bins)
+    list(g = as.numeric(obs / expd), observed = as.numeric(obs), expected = as.numeric(expd))
   }
-  fields <- lapply(gene_sets, field)
+  members <- Matrix::sparseMatrix(
+    i = match(unlist(gene_sets, use.names = FALSE), binned$genes),
+    j = rep(seq_along(gene_sets), lengths(gene_sets)), x = 1,
+    dims = c(length(binned$genes), length(gene_sets)))
+  set_counts <- binned$counts %*% members
+  fields <- lapply(seq_along(gene_sets), function(i) {
+    matrix(as.numeric(set_counts[, i]) * mask_vec, nx, ny)
+  })
   hats <- lapply(fields, function(m) stats::fft(pad(m)))
   tots <- vapply(fields, sum, numeric(1))
   ref <- intersect(reference, binned$genes)
-  fr <- field(ref)
-  g_ref <- curve(stats::fft(pad(fr)), stats::fft(pad(fr)), sum(fr), sum(fr), sum(fr))
+  if (!length(ref)) stop("No `reference` genes occur in the binned data.")
+  fr <- matrix(Matrix::rowSums(binned$counts[, ref, drop = FALSE]), nx, ny) * mask
+  fr_hat <- stats::fft(pad(fr))
+  ref_curve <- curve(fr_hat, fr_hat, sum(fr), sum(fr), sum(fr))
+  g_ref <- ref_curve$g
+  masked_gene_totals <- Matrix::colSums(binned$counts[mask_vec > 0, , drop = FALSE])
   nm <- names(gene_sets)
   out <- list()
   for (i in seq_along(nm)) for (j in i:length(nm)) {
     shared <- intersect(gene_sets[[i]], gene_sets[[j]])
-    self <- if (length(shared)) sum(field(shared)) else 0
-    gg <- curve(hats[[i]], hats[[j]], tots[[i]], tots[[j]], self)
+    self <- if (length(shared)) sum(masked_gene_totals[shared]) else 0
+    cv <- curve(hats[[i]], hats[[j]], tots[[i]], tots[[j]], self)
+    gg <- cv$g
+    g_rel <- gg / g_ref
     out[[length(out) + 1L]] <- data.frame(
       cluster_i = nm[i], cluster_j = nm[j], r = rmid,
+      g = gg,
       log_g = log(pmax(gg, .Machine$double.eps)),
-      log_g_rel = log(pmax(gg, .Machine$double.eps)) - log(pmax(g_ref, .Machine$double.eps)),
-      n_i = tots[[i]], n_j = tots[[j]], stringsAsFactors = FALSE)
+      g_rel = g_rel,
+      log_g_rel = log(pmax(g_rel, .Machine$double.eps)),
+      observed_pairs = cv$observed, expected_pairs = cv$expected,
+      reference_observed_pairs = ref_curve$observed,
+      reference_expected_pairs = ref_curve$expected,
+      n_lags = as.integer(nl_ann), n_i = tots[[i]], n_j = tots[[j]],
+      stringsAsFactors = FALSE)
   }
   res <- do.call(rbind, out)
   res[res$r <= r_max, , drop = FALSE]
@@ -559,9 +605,10 @@ pcf_matrix <- function(binned, gene_sets, r_max = 100, r_step = binned$grid$bin_
   nl <- tapply(rep(1, sum(ok)), ann, sum)
   idx <- as.integer(names(obs))
   out <- data.frame(r = (breaks[idx] + breaks[idx + 1]) / 2,
-                    g = as.numeric(obs / expd), n_lags = as.integer(nl))
+                    g = as.numeric(obs / expd), observed_pairs = as.numeric(obs),
+                    expected_pairs = as.numeric(expd), n_lags = as.integer(nl))
   out$log_g <- log(pmax(out$g, .Machine$double.eps))
-  out[out$r <= r_max, c("r", "g", "log_g", "n_lags")]
+  out[out$r <= r_max, c("r", "g", "log_g", "observed_pairs", "expected_pairs", "n_lags")]
 }
 
 # ---- Random-feature LGCP factor model -------------------------------------
